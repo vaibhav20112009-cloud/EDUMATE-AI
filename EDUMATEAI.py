@@ -94,13 +94,3 @@ st.markdown(
     .edu-title {font-size:2.25rem;font-weight:800;letter-spacing:-.5px;}
     .edu-subtitle {color:#9aa4b2;margin-top:-8px;margin-bottom:16px;}
     .edu-status {
-        display:inline-block;padding:7px 12px;border-radius:10px;
-        background:rgba(120,140,180,.12);
-        border:1px solid rgba(150,160,190,.18);
-        margin:4px 0 14px 0;font-size:.88rem;
-    }
-    div[data-testid="stChatMessage"] {border-radius:14px;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
