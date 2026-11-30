@@ -15,6 +15,7 @@ import subprocess
 from datetime import datetime
 
 import streamlit as st
+from difflib import SequenceMatcher
 
 # Optional integrations: the app still opens if these packages are missing.
 try:
