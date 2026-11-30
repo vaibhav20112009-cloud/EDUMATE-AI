@@ -787,34 +787,6 @@ if send:
         user_message["image_path"] = saved_image_path
     st.session_state.messages.append(user_message)
 
-    # Auto-scroll to the newest chat content while the answer streams.
-    st.components.v1.html(
-        """
-        <script>
-        (() => {
-          try {
-            const parentWindow = window.parent;
-            const doc = parentWindow.document;
-            const app = doc.querySelector('[data-testid="stAppViewContainer"]') || doc.body;
-            const scrollToLatest = () => {
-              const main = doc.querySelector('[data-testid="stAppViewContainer"]');
-              if (main) main.scrollTo({top: main.scrollHeight, behavior: 'auto'});
-              parentWindow.scrollTo({top: doc.documentElement.scrollHeight, behavior: 'auto'});
-            };
-            scrollToLatest();
-            const observer = new MutationObserver(scrollToLatest);
-            observer.observe(app, {subtree: true, childList: true, characterData: true});
-            parentWindow.setTimeout(() => observer.disconnect(), 120000);
-          } catch (error) {
-            // If parent-frame access is blocked, the chat continues normally.
-          }
-        })();
-        </script>
-        """,
-        height=0,
-        scrolling=False,
-    )
-
     start_time = time.perf_counter()
     try:
         with st.spinner("😎 🫡 🤔 EduMate AI is thinking..."):
@@ -861,6 +833,77 @@ if send:
                 "content": answer_text,
                 "elapsed_seconds": elapsed,
             }
+        )
+
+
+        # Scroll the actual Streamlit chat viewport to the newest message.
+        # Keep watching briefly so each streamed text update stays in view.
+        st.components.v1.html(
+            """
+            <script>
+            (() => {
+              try {
+                const w = window.parent;
+                const d = w.document;
+
+                const findScrollTarget = () => {
+                  const candidates = [
+                    d.querySelector('[data-testid="stMain"]'),
+                    d.querySelector('[data-testid="stAppViewContainer"]'),
+                    d.querySelector('section.main')
+                  ].filter(Boolean);
+
+                  for (const candidate of candidates) {
+                    let node = candidate;
+                    while (node && node !== d.body) {
+                      const style = w.getComputedStyle(node);
+                      const canScroll = /(auto|scroll)/.test(style.overflowY) &&
+                                        node.scrollHeight > node.clientHeight + 2;
+                      if (canScroll) return node;
+                      node = node.parentElement;
+                    }
+                  }
+                  return d.scrollingElement || d.documentElement;
+                };
+
+                const scrollToLatest = () => {
+                  const target = findScrollTarget();
+                  target.scrollTo({ top: target.scrollHeight, behavior: 'auto' });
+                  const messages = d.querySelectorAll('[data-testid="stChatMessage"]');
+                  if (messages.length) {
+                    messages[messages.length - 1].scrollIntoView({
+                      block: 'end',
+                      behavior: 'auto'
+                    });
+                  }
+                };
+
+                let attempts = 0;
+                const repeatScroll = () => {
+                  scrollToLatest();
+                  attempts += 1;
+                  if (attempts < 12) w.requestAnimationFrame(repeatScroll);
+                };
+                repeatScroll();
+
+                const main = d.querySelector('[data-testid="stMain"]') ||
+                             d.querySelector('[data-testid="stAppViewContainer"]') ||
+                             d.body;
+                const observer = new w.MutationObserver(scrollToLatest);
+                observer.observe(main, {
+                  subtree: true,
+                  childList: true,
+                  characterData: true
+                });
+                w.setTimeout(() => observer.disconnect(), 120000);
+              } catch (error) {
+                // Do not interrupt chat if the host browser restricts frame access.
+              }
+            })();
+            </script>
+            """,
+            height=0,
+            scrolling=False,
         )
         sync_active_chat()
         st.rerun()
