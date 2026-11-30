@@ -759,7 +759,7 @@ if send:
         try:
             with st.spinner("🎙️ Transcribing your recording..."):
                 prompt = transcribe_recording(audio_file)
-       except Exception as exc:
+    except Exception as exc:
     st.error(f"Voice transcription failed: {exc}")
     st.exception(exc)
     st.stop()
