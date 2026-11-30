@@ -298,19 +298,32 @@ def ollama_response(messages, model_name, max_tokens, temperature):
 
 
 def gemini_response(messages, model_id, api_key, max_tokens, temperature):
+    """Generate a Gemini response using SDK-native Content and Part objects."""
     if not GEMINI_AVAILABLE:
-        raise RuntimeError("Gemini SDK missing. Install it using: python -m pip install google-genai")
-    if not api_key.strip():
-        raise RuntimeError("Online Mode needs a Gemini API key. Add it in the sidebar.")
+        raise RuntimeError(
+            "Gemini SDK missing. Install it using: python -m pip install -U google-genai"
+        )
 
-    client = genai.Client(api_key=api_key.strip())
+    api_key = (api_key or "").strip()
+    if not api_key:
+        raise RuntimeError(
+            "Gemini API key nahi mili. Streamlit Secrets mein GEMINI_API_KEY set karo."
+        )
+
+    client = genai.Client(api_key=api_key)
     contents = []
+
     for item in messages:
-        role = "model" if item.get("role") == "assistant" else "user"
+        message_role = item.get("role")
+        if message_role not in ("user", "assistant"):
+            continue
+
+        role = "model" if message_role == "assistant" else "user"
         parts = []
-        content = item.get("content", "")
+        content = str(item.get("content", "") or "")
         if content:
-            parts.append(content)
+            parts.append(genai_types.Part.from_text(text=content))
+
         image_path = item.get("image_path")
         if role == "user" and image_path and os.path.isfile(image_path):
             with open(image_path, "rb") as image_handle:
@@ -321,9 +334,15 @@ def gemini_response(messages, model_id, api_key, max_tokens, temperature):
                 else "image/webp" if extension == ".webp"
                 else "image/jpeg"
             )
-            parts.append(genai_types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
+            parts.append(
+                genai_types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+            )
+
         if parts:
-            contents.append({"role": role, "parts": parts})
+            contents.append(genai_types.Content(role=role, parts=parts))
+
+    if not contents:
+        raise RuntimeError("Chat history is empty. Please send your question again.")
 
     config = genai_types.GenerateContentConfig(
         system_instruction=system_prompt(),
@@ -478,13 +497,30 @@ with st.sidebar:
     else:
         st.markdown("**☁️ Online Mode — Gemini**")
         gemini_label = st.selectbox("Select Gemini model", list(GEMINI_MODELS.keys()))
-        gemini_api_key = st.text_input(
-            "Gemini API key",
-            type="password",
-            help="Get an API key from Google AI Studio. It is used for this session.",
-        )
+        # Prefer Streamlit Secrets (persistent across app restarts/deployments).
+        # Environment variable is supported for local/server deployments too.
+        try:
+            saved_gemini_key = st.secrets.get("GEMINI_API_KEY", "")
+        except Exception:
+            saved_gemini_key = ""
+        saved_gemini_key = saved_gemini_key or os.environ.get("GEMINI_API_KEY", "")
+
+        if saved_gemini_key:
+            gemini_api_key = str(saved_gemini_key).strip()
+            st.success("Gemini API key loaded from saved configuration.")
+        else:
+            st.warning(
+                "Gemini API key saved configuration mein nahi mili. "
+                "Streamlit Secrets mein GEMINI_API_KEY add karo."
+            )
+            gemini_api_key = st.text_input(
+                "Gemini API key (temporary for this session)",
+                type="password",
+                help="Permanent setup: Streamlit app → Settings → Secrets → GEMINI_API_KEY.",
+            )
+
         if not GEMINI_AVAILABLE:
-            st.warning("Install Gemini support: python -m pip install google-genai")
+            st.warning("Install Gemini support: python -m pip install -U google-genai")
 
     st.divider()
     class_index = CLASSES.index(st.session_state.selected_class)
