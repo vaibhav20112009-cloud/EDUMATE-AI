@@ -755,14 +755,15 @@ if chat_submission is not None:
 if send:
     prompt = (user_text or "").strip()
 
-    if audio_file is not None and not prompt:
+       if audio_file is not None and not prompt:
         try:
             with st.spinner("🎙️ Transcribing your recording..."):
                 prompt = transcribe_recording(audio_file)
-    except Exception as exc:
-    st.error(f"Voice transcription failed: {exc}")
-    st.exception(exc)
-    st.stop()
+
+        except Exception as exc:
+            st.error(f"Voice transcription failed: {exc}")
+            st.exception(exc)
+            st.stop()
 
     if not prompt and image_file is None:
         st.warning("Please type a question, record your voice, or upload an image.")
