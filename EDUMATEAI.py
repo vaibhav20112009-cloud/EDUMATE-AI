@@ -755,7 +755,7 @@ if chat_submission is not None:
 if send:
     prompt = (user_text or "").strip()
 
-       if audio_file is not None and not prompt:
+    if audio_file is not None and not prompt:
         try:
             with st.spinner("🎙️ Transcribing your recording..."):
                 prompt = transcribe_recording(audio_file)
