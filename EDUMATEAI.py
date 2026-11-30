@@ -62,8 +62,11 @@ os.makedirs(IMAGE_DIR, exist_ok=True)
 
 OLLAMA_FALLBACK_MODELS = ["llama3.2", "mistral", "deepseek-r1:7b", "phi3"]
 GEMINI_MODELS = {
-    "Gemini 2.5 Flash": "gemini-2.5-flash",
-    "Gemini 2.0 Flash": "gemini-2.0-flash",
+    # Keep the model recommended by the current API error as the default.
+    "Gemini 3.8 Flash (Recommended)": "gemini-3.8-flash",
+    "Gemini 4 Hydrogen": "gemini-4-hydrogen",
+    "Gemini 3.6 Flash": "gemini-3.6-flash",
+    "Gemini 3.5 Flash-Lite (Lightweight)": "gemini-3.5-flash-lite",
 }
 CLASSES = [
     "Class 6", "Class 7", "Class 8", "Class 9", "Class 10",
