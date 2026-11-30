@@ -341,7 +341,7 @@ def local_reply(user_text):
     identity_score = _intent_similarity(cleaned, identity_examples)
 
     if developer_score >= 0.79 and developer_score >= identity_score:
-        return "**Vaibhav Gupta** developed EduMate AI. 🎓"
+        return "I am **EduMate AI**, developed by **Vaibhav Gupta**. 🎓"
 
     if identity_score >= 0.79:
         return "I’m **EduMate AI**, your student-friendly AI study assistant. 🎓"
@@ -786,6 +786,34 @@ if send:
     if saved_image_path:
         user_message["image_path"] = saved_image_path
     st.session_state.messages.append(user_message)
+
+    # Auto-scroll to the newest chat content while the answer streams.
+    st.components.v1.html(
+        """
+        <script>
+        (() => {
+          try {
+            const parentWindow = window.parent;
+            const doc = parentWindow.document;
+            const app = doc.querySelector('[data-testid="stAppViewContainer"]') || doc.body;
+            const scrollToLatest = () => {
+              const main = doc.querySelector('[data-testid="stAppViewContainer"]');
+              if (main) main.scrollTo({top: main.scrollHeight, behavior: 'auto'});
+              parentWindow.scrollTo({top: doc.documentElement.scrollHeight, behavior: 'auto'});
+            };
+            scrollToLatest();
+            const observer = new MutationObserver(scrollToLatest);
+            observer.observe(app, {subtree: true, childList: true, characterData: true});
+            parentWindow.setTimeout(() => observer.disconnect(), 120000);
+          } catch (error) {
+            // If parent-frame access is blocked, the chat continues normally.
+          }
+        })();
+        </script>
+        """,
+        height=0,
+        scrolling=False,
+    )
 
     start_time = time.perf_counter()
     try:
