@@ -292,21 +292,70 @@ Teaching instructions:
 """
 
 
+def _intent_similarity(user_text, examples):
+    """Typo-tolerant phrase matching for short identity/developer questions."""
+    words = re.findall(r"[a-z0-9]+", str(user_text).lower())
+    # Expand common chat abbreviations before fuzzy matching.
+    words = [{"u": "you", "r": "are", "ur": "your"}.get(word, word) for word in words]
+    compact = "".join(words)
+    if not compact:
+        return 0.0
+    best = 0.0
+    for phrase in examples:
+        target = re.sub(r"[^a-z0-9]", "", phrase.lower())
+        best = max(best, SequenceMatcher(None, compact, target).ratio())
+
+        # Also compare the closest-length substring, so an extra phrase
+        # such as "in the world" does not defeat an otherwise clear intent.
+        width = len(target)
+        if len(compact) >= width:
+            for offset in range(len(compact) - width + 1):
+                best = max(
+                    best,
+                    SequenceMatcher(None, compact[offset:offset + width], target).ratio()
+                )
+    return best
+
+
 def local_reply(user_text):
-    cleaned = re.sub(r"[\s!?.,。！？]+", " ", user_text.lower()).strip()
+    cleaned = re.sub(r"[^a-z0-9 ]+", " ", str(user_text).lower())
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+
+    # Check developer questions first so "who made you?" is never
+    # mistaken for the general "who are you?" identity question.
+    developer_examples = [
+        "who made you", "who created you", "who built you",
+        "who developed you", "who is your developer",
+        "who is your creator", "who made edumate",
+        "who created edumate", "who developed edumate",
+        "who is behind edumate",
+    ]
+    identity_examples = [
+        "who are you", "who r you", "who r u", "who are u",
+        "who in the world are you", "what are you",
+        "tell me who you are", "your name",
+    ]
+
+    developer_score = _intent_similarity(cleaned, developer_examples)
+    identity_score = _intent_similarity(cleaned, identity_examples)
+
+    if developer_score >= 0.79 and developer_score >= identity_score:
+        return "**Vaibhav Gupta** developed EduMate AI. 🎓"
+
+    if identity_score >= 0.79:
+        return "I’m **EduMate AI**, your student-friendly AI study assistant. 🎓"
+
     greetings = {
         "hi", "hii", "hello", "hey", "heya", "namaste",
         "good morning", "good afternoon", "good evening",
     }
     thanks = {"thanks", "thank you", "thank u", "thx", "shukriya", "dhanyavaad"}
-    if re.search(r"\b(who made|who created|who built|who developed) (you|edumate)\b", cleaned):
-        return "Mujhe Vaibhav ne banaya hai. 🎓"
     if cleaned in thanks:
         return "You are welcome! 😊 Aur kisi topic mein help chahiye toh poochho."
     if cleaned in greetings:
         return "Hello! 😊 Main EduMate AI hoon. Batao, aaj kya seekhna hai?"
-    if cleaned in {"how are you", "how r u", "kaise ho", "kaisa hai"}:
-        return "Main bilkul ready hoon! 😊 Batao, aaj kis topic mein help chahiye?"
+    if cleaned in {"how are you", "how r you", "how r u", "kaise ho", "kaisa hai"}:
+        return "I’m ready to help! 😊 What would you like to learn today?"
     return None
 
 
