@@ -447,6 +447,8 @@ def gemini_response(messages, model_id, api_key, max_tokens, temperature):
 def get_whisper_model():
     if not WHISPER_AVAILABLE:
         return None
+    # Download/cache the model through faster-whisper. A compatible
+    # huggingface_hub + fsspec pair is required in requirements.txt.
     return WhisperModel("base", device="cpu", compute_type="int8")
 
 
@@ -758,7 +760,16 @@ if send:
             with st.spinner("🎙️ Transcribing your recording..."):
                 prompt = transcribe_recording(audio_file)
         except Exception as exc:
-            st.error(f"Voice transcription failed: {exc}")
+            error_text = str(exc)
+            if "metadata_errors" in error_text and "unexpected keyword argument" in error_text:
+                st.error(
+                    "Voice transcription dependency mismatch detected. "
+                    "Update the package versions in requirements.txt, then redeploy. "
+                    "Use: faster-whisper==1.1.1, huggingface-hub==0.27.1, "
+                    "fsspec==2024.10.0"
+                )
+            else:
+                st.error(f"Voice transcription failed: {exc}")
             st.stop()
 
     if not prompt and image_file is None:
