@@ -94,10 +94,10 @@ st.markdown(
     <style>
     #MainMenu, footer {visibility: hidden;}
 
-    /* Leave room for the floating composer so the last message is not covered. */
+    /* Keep enough space at the bottom for the composer. */
     .block-container {
         padding-top: 1.5rem;
-        padding-bottom: 15rem !important;
+        padding-bottom: 12rem !important;
     }
 
     .edu-title {font-size:2.25rem;font-weight:800;letter-spacing:-.5px;}
@@ -110,7 +110,7 @@ st.markdown(
     }
     div[data-testid="stChatMessage"] {border-radius:14px;}
 
-    /* Make important Markdown bold text stand out inside assistant replies. */
+    /* Highlight only important Markdown bold text in assistant replies. */
     div[data-testid="stChatMessage"] strong {
         background:rgba(255, 193, 7, .17);
         color:inherit;
@@ -121,8 +121,25 @@ st.markdown(
         -webkit-box-decoration-break:clone;
     }
 
-    /* Keep the complete composer fixed at the bottom while the chat scrolls. */
+    /*
+       IMPORTANT:
+       Streamlit's stForm test-id belongs to a wrapper that can stretch
+       across the page. Keep that wrapper in normal flow and fix only
+       its inner <form>; this avoids the giant white overlay.
+    */
     div[data-testid="stForm"] {
+        position:static !important;
+        width:100% !important;
+        max-width:100% !important;
+        padding:0 !important;
+        margin:0 !important;
+        border:0 !important;
+        border-radius:0 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+    }
+
+    div[data-testid="stForm"] > form {
         position:fixed !important;
         left:clamp(16rem, 23vw, 23rem);
         right:clamp(1rem, 2vw, 2rem);
@@ -130,27 +147,28 @@ st.markdown(
         z-index:999;
         width:auto !important;
         max-width:none !important;
-        padding: .85rem 1rem .65rem;
+        padding:.85rem 1rem .65rem;
         border:1px solid rgba(128,128,128,.35);
         border-radius:16px;
-        background:var(--background-color, #ffffff);
-        box-shadow:0 8px 30px rgba(0,0,0,.18);
+        background:var(--secondary-background-color, #262626) !important;
+        color:var(--text-color, #f5f5f5);
+        box-shadow:0 8px 30px rgba(0,0,0,.22);
     }
 
-    /* When the sidebar is collapsed, let the composer use the full width. */
+    /* Sidebar collapsed: let the composer use the full width. */
     body:has(section[data-testid="stSidebar"][aria-expanded="false"])
-      div[data-testid="stForm"] {
+      div[data-testid="stForm"] > form {
         left:1rem;
     }
 
     @media (max-width: 700px) {
-        div[data-testid="stForm"] {
+        div[data-testid="stForm"] > form {
             left:.5rem !important;
             right:.5rem !important;
             bottom:.35rem;
             padding:.55rem .65rem .45rem;
         }
-        .block-container {padding-bottom:17rem !important;}
+        .block-container {padding-bottom:14rem !important;}
     }
     </style>
     """,
