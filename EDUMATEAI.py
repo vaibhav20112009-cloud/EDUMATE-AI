@@ -94,10 +94,9 @@ st.markdown(
     <style>
     #MainMenu, footer {visibility: hidden;}
 
-    /* Keep enough space at the bottom for the composer. */
     .block-container {
         padding-top: 1.5rem;
-        padding-bottom: 12rem !important;
+        padding-bottom: 5rem !important;
     }
 
     .edu-title {font-size:2.25rem;font-weight:800;letter-spacing:-.5px;}
@@ -110,7 +109,7 @@ st.markdown(
     }
     div[data-testid="stChatMessage"] {border-radius:14px;}
 
-    /* Highlight only important Markdown bold text in assistant replies. */
+    /* Highlight important Markdown bold text in assistant replies. */
     div[data-testid="stChatMessage"] strong {
         background:rgba(255, 193, 7, .17);
         color:inherit;
@@ -121,54 +120,9 @@ st.markdown(
         -webkit-box-decoration-break:clone;
     }
 
-    /*
-       IMPORTANT:
-       Streamlit's stForm test-id belongs to a wrapper that can stretch
-       across the page. Keep that wrapper in normal flow and fix only
-       its inner <form>; this avoids the giant white overlay.
-    */
-    div[data-testid="stForm"] {
-        position:static !important;
-        width:100% !important;
-        max-width:100% !important;
-        padding:0 !important;
-        margin:0 !important;
-        border:0 !important;
-        border-radius:0 !important;
-        background:transparent !important;
-        box-shadow:none !important;
-    }
-
-    div[data-testid="stForm"] > form {
-        position:fixed !important;
-        left:clamp(16rem, 23vw, 23rem);
-        right:clamp(1rem, 2vw, 2rem);
-        bottom:.75rem;
-        z-index:999;
-        width:auto !important;
-        max-width:none !important;
-        padding:.85rem 1rem .65rem;
-        border:1px solid rgba(128,128,128,.35);
-        border-radius:16px;
-        background:var(--secondary-background-color, #262626) !important;
-        color:var(--text-color, #f5f5f5);
-        box-shadow:0 8px 30px rgba(0,0,0,.22);
-    }
-
-    /* Sidebar collapsed: let the composer use the full width. */
-    body:has(section[data-testid="stSidebar"][aria-expanded="false"])
-      div[data-testid="stForm"] > form {
-        left:1rem;
-    }
-
-    @media (max-width: 700px) {
-        div[data-testid="stForm"] > form {
-            left:.5rem !important;
-            right:.5rem !important;
-            bottom:.35rem;
-            padding:.55rem .65rem .45rem;
-        }
-        .block-container {padding-bottom:14rem !important;}
+    /* Style Streamlit's native bottom-anchored chat composer. */
+    div[data-testid="stChatInput"] {
+        border-radius:16px !important;
     }
     </style>
     """,
@@ -262,6 +216,13 @@ def sync_active_chat():
 
 
 def initialize_state():
+    # One-time default migration: even an existing session previously set to
+    # Offline Mode will open Online Mode once after this update. User changes
+    # are preserved on later reruns.
+    if not st.session_state.get("ai_version_default_applied", False):
+        st.session_state.ai_version = "Online Mode"
+        st.session_state.ai_version_default_applied = True
+
     if "chats" not in st.session_state:
         st.session_state.chats = load_history()
     if "messages" not in st.session_state:
@@ -703,31 +664,40 @@ for message in st.session_state.messages:
 
 
 # -------------------------------------------------------------------
+# -------------------------------------------------------------------
 # USER INPUT
 # -------------------------------------------------------------------
+# Native Streamlit chat_input stays attached to the bottom of the viewport
+# while the conversation above it scrolls.
 audio_input_fn = getattr(st, "audio_input", None)
+audio_file = None
+audio_send = False
 
-with st.form("message_form", clear_on_submit=True):
-    user_text = st.text_input(
-        "Your message",
-        placeholder="Ask EduMate AI anything...",
-    )
-    input_columns = st.columns(2)
-    audio_file = None
-    with input_columns[0]:
-        if audio_input_fn is not None:
-            audio_file = audio_input_fn("🎙️ Record your question", sample_rate=16000)
-        else:
-            st.caption("Voice recording is unavailable in this Streamlit version.")
-    with input_columns[1]:
-        image_file = st.file_uploader(
-            "📷 Upload an image",
-            type=["png", "jpg", "jpeg", "webp"],
-        )
-    send = st.form_submit_button("📤 Send", use_container_width=True)
+# Keep voice recording available as a separate compact control.
+if audio_input_fn is not None:
+    audio_col, audio_send_col = st.columns([4, 1])
+    with audio_col:
+        audio_file = audio_input_fn("🎙️ Record your question", sample_rate=16000)
+    with audio_send_col:
+        st.markdown("<div style='height:1.8rem'></div>", unsafe_allow_html=True)
+        audio_send = st.button("Send voice", use_container_width=True)
+else:
+    st.caption("Voice recording is unavailable in this Streamlit version.")
 
+chat_submission = st.chat_input(
+    "Message EduMate AI...",
+    accept_file="multiple",
+    file_type=["png", "jpg", "jpeg", "webp"],
+)
 
-# -------------------------------------------------------------------
+send = chat_submission is not None or audio_send
+user_text = chat_submission.text if chat_submission is not None else ""
+image_file = None
+if chat_submission is not None:
+    uploaded_files = list(chat_submission.files or [])
+    if uploaded_files:
+        image_file = uploaded_files[0]
+
 # PROCESS SUBMISSION
 # -------------------------------------------------------------------
 if send:
@@ -769,39 +739,40 @@ if send:
 
     start_time = time.perf_counter()
     try:
-        with st.chat_message("assistant", avatar="😎"):
-            if local_answer is not None:
-                answer_text = st.write_stream(typewriter_stream(local_answer))
-            elif ai_version == "Offline Mode":
-                if not selected_model:
-                    raise RuntimeError("Choose an Ollama model in the sidebar.")
-                if saved_image_path:
-                    raise RuntimeError(
-                        "Image questions need a vision-capable Ollama model. "
-                        "Use Online Mode for image questions, or install a vision model such as llava."
+        with st.spinner("😎 🫡 🤔 EduMate AI is thinking..."):
+            with st.chat_message("assistant", avatar="😎"):
+                if local_answer is not None:
+                    answer_text = st.write_stream(typewriter_stream(local_answer))
+                elif ai_version == "Offline Mode":
+                    if not selected_model:
+                        raise RuntimeError("Choose an Ollama model in the sidebar.")
+                    if saved_image_path:
+                        raise RuntimeError(
+                            "Image questions need a vision-capable Ollama model. "
+                            "Use Online Mode for image questions, or install a vision model such as llava."
+                        )
+                    answer_text = st.write_stream(
+                        ollama_response(
+                            st.session_state.messages,
+                            selected_model,
+                            max_tokens,
+                            temperature,
+                        )
                     )
-                answer_text = st.write_stream(
-                    ollama_response(
-                        st.session_state.messages,
-                        selected_model,
-                        max_tokens,
-                        temperature,
+                else:
+                    answer_text = st.write_stream(
+                        gemini_response(
+                            st.session_state.messages,
+                            GEMINI_MODELS[gemini_label],
+                            gemini_api_key,
+                            max_tokens,
+                            temperature,
+                        )
                     )
-                )
-            else:
-                answer_text = st.write_stream(
-                    gemini_response(
-                        st.session_state.messages,
-                        GEMINI_MODELS[gemini_label],
-                        gemini_api_key,
-                        max_tokens,
-                        temperature,
-                    )
-                )
 
-            elapsed = time.perf_counter() - start_time
-            st.caption(f"⏱️ Response time: {elapsed:.2f} seconds")
-            show_response_controls(answer_text or "")
+                elapsed = time.perf_counter() - start_time
+                st.caption(f"⏱️ Response time: {elapsed:.2f} seconds")
+                show_response_controls(answer_text or "")
 
         if not answer_text:
             raise RuntimeError("The selected AI model returned an empty response.")
