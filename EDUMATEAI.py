@@ -62,11 +62,11 @@ os.makedirs(IMAGE_DIR, exist_ok=True)
 
 OLLAMA_FALLBACK_MODELS = ["llama3.2", "mistral", "deepseek-r1:7b", "phi3"]
 GEMINI_MODELS = {
-    # Keep the model recommended by the current API error as the default.
-    "Gemini 3.8 Flash (Recommended)": "gemini-3.8-flash",
+    # First option is selected by default in Streamlit.
+    "Gemini 3.5 Flash-Lite (Recommended)": "gemini-3.5-flash-lite",
+    "Gemini 3.8 Flash": "gemini-3.8-flash",
     "Gemini 4 Hydrogen": "gemini-4-hydrogen",
     "Gemini 3.6 Flash": "gemini-3.6-flash",
-    "Gemini 3.5 Flash-Lite (Lightweight)": "gemini-3.5-flash-lite",
 }
 CLASSES = [
     "Class 6", "Class 7", "Class 8", "Class 9", "Class 10",
@@ -93,7 +93,13 @@ st.markdown(
     """
     <style>
     #MainMenu, footer {visibility: hidden;}
-    .block-container {padding-top: 1.5rem; padding-bottom: 2rem;}
+
+    /* Leave room for the floating composer so the last message is not covered. */
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 15rem !important;
+    }
+
     .edu-title {font-size:2.25rem;font-weight:800;letter-spacing:-.5px;}
     .edu-subtitle {color:#9aa4b2;margin-top:-8px;margin-bottom:16px;}
     .edu-status {
@@ -103,6 +109,49 @@ st.markdown(
         margin:4px 0 14px 0;font-size:.88rem;
     }
     div[data-testid="stChatMessage"] {border-radius:14px;}
+
+    /* Make important Markdown bold text stand out inside assistant replies. */
+    div[data-testid="stChatMessage"] strong {
+        background:rgba(255, 193, 7, .17);
+        color:inherit;
+        border-radius:4px;
+        padding:1px 4px;
+        font-weight:750;
+        box-decoration-break:clone;
+        -webkit-box-decoration-break:clone;
+    }
+
+    /* Keep the complete composer fixed at the bottom while the chat scrolls. */
+    div[data-testid="stForm"] {
+        position:fixed !important;
+        left:clamp(16rem, 23vw, 23rem);
+        right:clamp(1rem, 2vw, 2rem);
+        bottom:.75rem;
+        z-index:999;
+        width:auto !important;
+        max-width:none !important;
+        padding: .85rem 1rem .65rem;
+        border:1px solid rgba(128,128,128,.35);
+        border-radius:16px;
+        background:var(--background-color, #ffffff);
+        box-shadow:0 8px 30px rgba(0,0,0,.18);
+    }
+
+    /* When the sidebar is collapsed, let the composer use the full width. */
+    body:has(section[data-testid="stSidebar"][aria-expanded="false"])
+      div[data-testid="stForm"] {
+        left:1rem;
+    }
+
+    @media (max-width: 700px) {
+        div[data-testid="stForm"] {
+            left:.5rem !important;
+            right:.5rem !important;
+            bottom:.35rem;
+            padding:.55rem .65rem .45rem;
+        }
+        .block-container {padding-bottom:17rem !important;}
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -257,6 +306,9 @@ Teaching instructions:
 - Use examples when they help understanding.
 - Do not invent facts. If unsure, say so.
 - Keep simple questions concise and detailed questions well explained.
+- Use Markdown headings and bullet points when they improve readability.
+- Bold the most important keywords, definitions, formulas, and final takeaways with **Markdown bold**.
+- Highlight only genuinely important words or short phrases; do not bold entire paragraphs.
 - {MODES[st.session_state.selected_mode]}
 """
 
@@ -397,6 +449,13 @@ def transcribe_recording(audio_upload):
 # -------------------------------------------------------------------
 # COPY / TEXT-TO-SPEECH CONTROLS
 # -------------------------------------------------------------------
+def typewriter_stream(text, chunk_size=3):
+    """Yield small text chunks so short local replies also appear with a typing effect."""
+    text = str(text or "")
+    for index in range(0, len(text), chunk_size):
+        yield text[index:index + chunk_size]
+
+
 def show_response_controls(answer):
     safe_answer = json.dumps(answer, ensure_ascii=False)
     page = f"""
@@ -694,8 +753,7 @@ if send:
     try:
         with st.chat_message("assistant", avatar="😎"):
             if local_answer is not None:
-                answer = st.write(local_answer)
-                answer_text = local_answer
+                answer_text = st.write_stream(typewriter_stream(local_answer))
             elif ai_version == "Offline Mode":
                 if not selected_model:
                     raise RuntimeError("Choose an Ollama model in the sidebar.")
