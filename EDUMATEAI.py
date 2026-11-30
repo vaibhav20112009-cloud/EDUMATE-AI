@@ -759,18 +759,10 @@ if send:
         try:
             with st.spinner("🎙️ Transcribing your recording..."):
                 prompt = transcribe_recording(audio_file)
-        except Exception as exc:
-            error_text = str(exc)
-            if "metadata_errors" in error_text and "unexpected keyword argument" in error_text:
-                st.error(
-                    "Voice transcription dependency mismatch detected. "
-                    "Update the package versions in requirements.txt, then redeploy. "
-                    "Use: faster-whisper==1.1.1, huggingface-hub==0.27.1, "
-                    "fsspec==2024.10.0"
-                )
-            else:
-                st.error(f"Voice transcription failed: {exc}")
-            st.stop()
+       except Exception as exc:
+    st.error(f"Voice transcription failed: {exc}")
+    st.exception(exc)
+    st.stop()
 
     if not prompt and image_file is None:
         st.warning("Please type a question, record your voice, or upload an image.")
