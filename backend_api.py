@@ -1,4 +1,3 @@
-
 import os
 from typing import Literal
 
@@ -10,18 +9,22 @@ from google.genai import types
 
 app = FastAPI(title="EduMate AI API")
 
-# Allow requests from your Odoo website only.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://edumateai.odoo.com",
-    ],
+    allow_origins=["https://edumateai.odoo.com"],
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
 
-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+# These IDs match the model options in the EduMate AI website.
+ALLOWED_MODELS = {
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.8-flash",
+    "gemini-4-hydrogen",
+}
+DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 
 class Message(BaseModel):
@@ -34,16 +37,16 @@ class ChatRequest(BaseModel):
     student_class: str = "Class 9"
     subject: str = "All Subjects"
     mode: str = "Standard"
+    model: str = DEFAULT_MODEL
 
 
-def make_system_prompt(student_class, subject, mode):
+def make_system_prompt(student_class: str, subject: str, mode: str) -> str:
     mode_instructions = {
         "Standard": "Give balanced, clear explanations.",
         "Smart Reasoning": "Explain the reasoning in logical steps.",
         "Maths Genius": "For mathematics, show formulas and calculations step by step.",
         "Research": "Give a structured, detailed explanation with useful examples.",
     }
-
     if mode not in mode_instructions:
         mode = "Standard"
 
@@ -62,6 +65,8 @@ Teaching instructions:
 - Use examples when they help understanding.
 - Do not invent facts. If unsure, say so.
 - Keep simple questions concise and detailed questions well explained.
+- Use Markdown headings and bullet points when useful.
+- Bold important keywords, definitions, formulas, and key takeaways.
 - {mode_instructions[mode]}
 """
 
@@ -74,28 +79,25 @@ def home():
 @app.post("/chat")
 def chat(request: ChatRequest):
     api_key = os.getenv("GEMINI_API_KEY")
-
     if not api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="Gemini API key is not configured."
-        )
+        raise HTTPException(status_code=500, detail="Gemini API key is not configured on the server.")
+
+    model_name = request.model if request.model in ALLOWED_MODELS else DEFAULT_MODEL
 
     try:
         client = genai.Client(api_key=api_key)
-
         contents = []
         for message in request.messages:
             role = "model" if message.role == "assistant" else "user"
             contents.append(
                 types.Content(
                     role=role,
-                    parts=[types.Part.from_text(text=message.content)]
+                    parts=[types.Part.from_text(text=message.content)],
                 )
             )
 
         response = client.models.generate_content(
-            model=MODEL_NAME,
+            model=model_name,
             contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=make_system_prompt(
@@ -104,25 +106,20 @@ def chat(request: ChatRequest):
                     request.mode,
                 ),
                 temperature=0.7,
-                max_output_tokens=700,
+                max_output_tokens=1000,
             ),
         )
 
         answer = response.text
-
         if not answer:
-            raise HTTPException(
-                status_code=502,
-                detail="Gemini returned an empty response."
-            )
-
-        return {"reply": answer}
+            raise HTTPException(status_code=502, detail="Gemini returned an empty response.")
+        return {"reply": answer, "model": model_name}
 
     except HTTPException:
         raise
-    except Exception:
+    except Exception as exc:
+        # Return the provider's error message so model/API problems can be diagnosed.
         raise HTTPException(
             status_code=502,
-            detail="EduMate AI could not generate a response. Please try again."
+            detail=f"Gemini request failed for {model_name}: {str(exc)[:400]}",
         )
-
