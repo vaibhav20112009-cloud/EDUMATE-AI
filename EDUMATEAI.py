@@ -17,20 +17,6 @@ from datetime import datetime
 import streamlit as st
 from difflib import SequenceMatcher
 
-try:
-    from supabase import create_client
-    SUPABASE_AVAILABLE = True
-except Exception:
-    create_client = None
-    SUPABASE_AVAILABLE = False
-
-try:
-    import extra_streamlit_components as stx
-    COOKIE_MANAGER_AVAILABLE = True
-except Exception:
-    stx = None
-    COOKIE_MANAGER_AVAILABLE = False
-
 # Optional integrations: the app still opens if these packages are missing.
 try:
     import ollama
@@ -66,14 +52,10 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Browser-persisted auth cookie (used only to restore the Supabase session).
-_cookie_manager = stx.CookieManager(key="edumate_auth_cookie_manager") if COOKIE_MANAGER_AVAILABLE else None
-
 # -------------------------------------------------------------------
 # PATHS AND CONSTANTS
 # -------------------------------------------------------------------
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
-# Chat history is stored per account in Supabase; this local folder currently holds uploaded images.
 DATA_DIR = os.path.join(APP_DIR, "edumate_data")
 IMAGE_DIR = os.path.join(DATA_DIR, "images")
 HISTORY_FILE = os.path.join(DATA_DIR, "chats.json")
@@ -152,246 +134,47 @@ st.markdown(
 # -------------------------------------------------------------------
 # DATA HELPERS
 # -------------------------------------------------------------------
-def get_supabase_client():
-    """Create one Supabase client per Streamlit session (never share auth state)."""
-    if not SUPABASE_AVAILABLE:
-        return None
-    if "supabase_client" in st.session_state:
-        return st.session_state.supabase_client
-
-    try:
-        config = st.secrets.get("supabase", {})
-        supabase_url = (
-            config.get("url", "")
-            or st.secrets.get("SUPABASE_URL", "")
-            or os.environ.get("SUPABASE_URL", "")
-        )
-        supabase_key = (
-            config.get("anon_key", "")
-            or st.secrets.get("SUPABASE_ANON_KEY", "")
-            or os.environ.get("SUPABASE_ANON_KEY", "")
-        )
-    except Exception:
-        supabase_url = os.environ.get("SUPABASE_URL", "")
-        supabase_key = os.environ.get("SUPABASE_ANON_KEY", "")
-
-    if not supabase_url or not supabase_key:
-        return None
-
-    try:
-        client = create_client(str(supabase_url).strip(), str(supabase_key).strip())
-        st.session_state.supabase_client = client
-        return client
-    except Exception as exc:
-        st.error(f"Supabase connection could not be created: {exc}")
-        return None
-
-
-def clean_chat_data(data):
-    """Validate chat JSON returned by Supabase before displaying it."""
-    if not isinstance(data, dict):
-        return {}
-    cleaned = {}
-    for chat_id, chat in data.items():
-        if not isinstance(chat, dict):
-            continue
-        messages = chat.get("messages", [])
-        if not isinstance(messages, list):
-            messages = []
-        cleaned[str(chat_id)] = {
-            "id": str(chat.get("id", chat_id)),
-            "title": str(chat.get("title", "New Chat")),
-            "created_at": str(chat.get("created_at", "")),
-            "updated_at": str(chat.get("updated_at", "")),
-            "messages": [
-                m for m in messages
-                if isinstance(m, dict) and m.get("role") in ("user", "assistant")
-            ],
-        }
-    return cleaned
-
-
 def load_history():
-    """Load only the signed-in user's chat history from Supabase."""
-    client = get_supabase_client()
-    user_id = st.session_state.get("user_id")
-    if client is None or not user_id:
+    """Load chat history safely; return an empty dictionary if invalid."""
+    if not os.path.isfile(HISTORY_FILE):
         return {}
     try:
-        result = (
-            client.table("edumate_user_data")
-            .select("chats")
-            .eq("user_id", user_id)
-            .limit(1)
-            .execute()
-        )
-        rows = result.data or []
-        return clean_chat_data(rows[0].get("chats", {})) if rows else {}
-    except Exception as exc:
-        st.error(f"Could not load your saved chats from Supabase: {exc}")
+        with open(HISTORY_FILE, "r", encoding="utf-8") as file:
+            data = json.load(file)
+        if not isinstance(data, dict):
+            return {}
+        cleaned = {}
+        for chat_id, chat in data.items():
+            if not isinstance(chat, dict):
+                continue
+            messages = chat.get("messages", [])
+            if not isinstance(messages, list):
+                messages = []
+            cleaned[str(chat_id)] = {
+                "id": str(chat.get("id", chat_id)),
+                "title": str(chat.get("title", "New Chat")),
+                "created_at": str(chat.get("created_at", "")),
+                "updated_at": str(chat.get("updated_at", "")),
+                "messages": [
+                    m for m in messages
+                    if isinstance(m, dict) and m.get("role") in ("user", "assistant")
+                ],
+            }
+        return cleaned
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
         return {}
 
 
 def save_history():
-    """Save chat history to the signed-in user's own Supabase row."""
-    client = get_supabase_client()
-    user_id = st.session_state.get("user_id")
-    if client is None or not user_id:
-        return
+    """Atomic history save so a partial write does not corrupt chats.json."""
     try:
-        client.table("edumate_user_data").upsert(
-            {
-                "user_id": user_id,
-                "chats": st.session_state.chats,
-                "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            },
-            on_conflict="user_id",
-        ).execute()
+        os.makedirs(DATA_DIR, exist_ok=True)
+        temp_file = HISTORY_FILE + ".tmp"
+        with open(temp_file, "w", encoding="utf-8") as file:
+            json.dump(st.session_state.chats, file, ensure_ascii=False, indent=2)
+        os.replace(temp_file, HISTORY_FILE)
     except Exception as exc:
-        st.warning(f"Chat history could not be saved to your account: {exc}")
-
-
-def persist_auth_session(session):
-    """Persist Supabase refresh credentials in the user's browser for login restore."""
-    if not COOKIE_MANAGER_AVAILABLE or not session:
-        return
-    try:
-        payload = json.dumps({
-            "access_token": session.access_token,
-            "refresh_token": session.refresh_token,
-        })
-        _cookie_manager.set(
-            "edumate_auth_session", payload,
-            expires_at=datetime.now().astimezone().replace(year=datetime.now().year + 1),
-        )
-    except Exception as exc:
-        st.warning(f"Remembered login could not be saved: {exc}")
-
-
-def restore_auth_session(client):
-    """Restore a Supabase session from the browser cookie after a reload/new visit."""
-    if st.session_state.get("user_id") or not COOKIE_MANAGER_AVAILABLE:
-        return
-    try:
-        saved = _cookie_manager.get("edumate_auth_session")
-        if not saved:
-            return
-        tokens = json.loads(saved)
-        if not tokens.get("access_token") or not tokens.get("refresh_token"):
-            return
-        response = client.auth.set_session(tokens["access_token"], tokens["refresh_token"])
-        user = getattr(response, "user", None)
-        session = getattr(response, "session", None)
-        if user:
-            st.session_state.user_id = str(user.id)
-            st.session_state.user_email = user.email or ""
-            if session:
-                persist_auth_session(session)
-            st.session_state.chats = load_history()
-    except Exception:
-        # Expired/revoked cookies simply return the visitor to the login screen.
-        try:
-            _cookie_manager.delete("edumate_auth_session")
-        except Exception:
-            pass
-
-
-def render_auth_gate():
-    """Show Sign Up / Log In and stop until a user is authenticated."""
-    if not SUPABASE_AVAILABLE:
-        st.error("Supabase package is missing. Add `supabase` to requirements.txt and redeploy.")
-        st.stop()
-
-    client = get_supabase_client()
-    if client is None:
-        st.title("🎓 EduMate AI — Account Setup")
-        st.warning("Supabase credentials are not configured yet.")
-        st.markdown(
-            "Streamlit Cloud → **Manage app → Settings → Secrets** mein ye add karo:"
-        )
-        st.code(
-            '[supabase]\n'
-            'url = "https://YOUR-PROJECT.supabase.co"\n'
-            'anon_key = "YOUR-SUPABASE-ANON-KEY"',
-            language="toml",
-        )
-        st.caption("Supabase ka service_role key yahan kabhi mat daalna.")
-        st.stop()
-
-    restore_auth_session(client)
-    if st.session_state.get("user_id"):
-        return
-
-    st.title("🎓 Welcome to EduMate AI")
-    st.caption("Create your own account or log in to access your personal chats.")
-    login_tab, signup_tab = st.tabs(["Log In", "Sign Up"])
-
-    with login_tab:
-        with st.form("edumate_login_form"):
-            login_email = st.text_input("Email address", key="login_email").strip().lower()
-            login_password = st.text_input("Password", type="password", key="login_password")
-            login_submit = st.form_submit_button("Log In", use_container_width=True)
-        if login_submit:
-            if not login_email or not login_password:
-                st.error("Please enter both email and password.")
-            else:
-                try:
-                    response = client.auth.sign_in_with_password(
-                        {"email": login_email, "password": login_password}
-                    )
-                    if response.user:
-                        st.session_state.user_id = str(response.user.id)
-                        st.session_state.user_email = response.user.email or login_email
-                        persist_auth_session(getattr(response, "session", None))
-                        st.session_state.chats = load_history()
-                        st.rerun()
-                    else:
-                        st.error("Login was not completed. Please try again.")
-                except Exception as exc:
-                    st.error(f"Login failed: {exc}")
-
-    with signup_tab:
-        with st.form("edumate_signup_form"):
-            signup_email = st.text_input("Email address", key="signup_email").strip().lower()
-            signup_password = st.text_input(
-                "Create password (at least 8 characters)",
-                type="password",
-                key="signup_password",
-            )
-            signup_confirm = st.text_input(
-                "Confirm password", type="password", key="signup_confirm"
-            )
-            signup_submit = st.form_submit_button("Create Account", use_container_width=True)
-        if signup_submit:
-            if not signup_email or not signup_password:
-                st.error("Please enter an email address and password.")
-            elif len(signup_password) < 8:
-                st.error("Password must contain at least 8 characters.")
-            elif signup_password != signup_confirm:
-                st.error("The passwords do not match.")
-            else:
-                try:
-                    response = client.auth.sign_up(
-                        {"email": signup_email, "password": signup_password}
-                    )
-                    if response.user and response.session:
-                        st.session_state.user_id = str(response.user.id)
-                        st.session_state.user_email = response.user.email or signup_email
-                        persist_auth_session(getattr(response, "session", None))
-                        st.session_state.chats = {}
-                        st.success("Account created successfully!")
-                        st.rerun()
-                    elif response.user:
-                        st.success(
-                            "Account created. Check your email to confirm the account, "
-                            "then return here and Log In."
-                        )
-                    else:
-                        st.error("Account could not be created. Please try again.")
-                except Exception as exc:
-                    st.error(f"Sign up failed: {exc}")
-
-    st.stop()
+        st.warning(f"Chat history could not be saved: {exc}")
 
 
 def create_chat():
@@ -803,11 +586,6 @@ def show_response_controls(answer):
 
 
 # -------------------------------------------------------------------
-# ACCOUNT AUTHENTICATION
-# -------------------------------------------------------------------
-render_auth_gate()
-
-# -------------------------------------------------------------------
 # INITIALIZE APP
 # -------------------------------------------------------------------
 initialize_state()
@@ -818,23 +596,6 @@ initialize_state()
 with st.sidebar:
     st.markdown("## 🎓 EduMate AI")
     st.caption("Your student-friendly study assistant")
-    st.caption(f"👤 {html.escape(st.session_state.get('user_email', 'Signed-in user'))}")
-    if st.button("Log Out", use_container_width=True, key="edumate_logout"):
-        try:
-            get_supabase_client().auth.sign_out()
-        except Exception:
-            pass
-        if COOKIE_MANAGER_AVAILABLE:
-            try:
-                _cookie_manager.delete("edumate_auth_session")
-            except Exception:
-                pass
-        for state_key in (
-            "user_id", "user_email", "chats", "messages", "active_chat_id",
-            "selected_term", "selected_term_explanation", "supabase_client"
-        ):
-            st.session_state.pop(state_key, None)
-        st.rerun()
     st.divider()
 
     st.subheader("🌐 AI Version")
