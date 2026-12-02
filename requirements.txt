@@ -8,3 +8,4 @@ av==18.1.0
 fastapi
 uvicorn
 supabase>=2.0.0
+extra-streamlit-components
