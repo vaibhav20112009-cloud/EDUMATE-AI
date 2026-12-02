@@ -24,6 +24,13 @@ except Exception:
     create_client = None
     SUPABASE_AVAILABLE = False
 
+try:
+    import extra_streamlit_components as stx
+    COOKIE_MANAGER_AVAILABLE = True
+except Exception:
+    stx = None
+    COOKIE_MANAGER_AVAILABLE = False
+
 # Optional integrations: the app still opens if these packages are missing.
 try:
     import ollama
@@ -58,6 +65,9 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# Browser-persisted auth cookie (used only to restore the Supabase session).
+_cookie_manager = stx.CookieManager(key="edumate_auth_cookie_manager") if COOKIE_MANAGER_AVAILABLE else None
 
 # -------------------------------------------------------------------
 # PATHS AND CONSTANTS
@@ -241,6 +251,51 @@ def save_history():
         st.warning(f"Chat history could not be saved to your account: {exc}")
 
 
+def persist_auth_session(session):
+    """Persist Supabase refresh credentials in the user's browser for login restore."""
+    if not COOKIE_MANAGER_AVAILABLE or not session:
+        return
+    try:
+        payload = json.dumps({
+            "access_token": session.access_token,
+            "refresh_token": session.refresh_token,
+        })
+        _cookie_manager.set(
+            "edumate_auth_session", payload,
+            expires_at=datetime.now().astimezone().replace(year=datetime.now().year + 1),
+        )
+    except Exception as exc:
+        st.warning(f"Remembered login could not be saved: {exc}")
+
+
+def restore_auth_session(client):
+    """Restore a Supabase session from the browser cookie after a reload/new visit."""
+    if st.session_state.get("user_id") or not COOKIE_MANAGER_AVAILABLE:
+        return
+    try:
+        saved = _cookie_manager.get("edumate_auth_session")
+        if not saved:
+            return
+        tokens = json.loads(saved)
+        if not tokens.get("access_token") or not tokens.get("refresh_token"):
+            return
+        response = client.auth.set_session(tokens["access_token"], tokens["refresh_token"])
+        user = getattr(response, "user", None)
+        session = getattr(response, "session", None)
+        if user:
+            st.session_state.user_id = str(user.id)
+            st.session_state.user_email = user.email or ""
+            if session:
+                persist_auth_session(session)
+            st.session_state.chats = load_history()
+    except Exception:
+        # Expired/revoked cookies simply return the visitor to the login screen.
+        try:
+            _cookie_manager.delete("edumate_auth_session")
+        except Exception:
+            pass
+
+
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
     if not SUPABASE_AVAILABLE:
@@ -263,6 +318,7 @@ def render_auth_gate():
         st.caption("Supabase ka service_role key yahan kabhi mat daalna.")
         st.stop()
 
+    restore_auth_session(client)
     if st.session_state.get("user_id"):
         return
 
@@ -286,6 +342,7 @@ def render_auth_gate():
                     if response.user:
                         st.session_state.user_id = str(response.user.id)
                         st.session_state.user_email = response.user.email or login_email
+                        persist_auth_session(getattr(response, "session", None))
                         st.session_state.chats = load_history()
                         st.rerun()
                     else:
@@ -320,6 +377,7 @@ def render_auth_gate():
                     if response.user and response.session:
                         st.session_state.user_id = str(response.user.id)
                         st.session_state.user_email = response.user.email or signup_email
+                        persist_auth_session(getattr(response, "session", None))
                         st.session_state.chats = {}
                         st.success("Account created successfully!")
                         st.rerun()
@@ -766,6 +824,11 @@ with st.sidebar:
             get_supabase_client().auth.sign_out()
         except Exception:
             pass
+        if COOKIE_MANAGER_AVAILABLE:
+            try:
+                _cookie_manager.delete("edumate_auth_session")
+            except Exception:
+                pass
         for state_key in (
             "user_id", "user_email", "chats", "messages", "active_chat_id",
             "selected_term", "selected_term_explanation", "supabase_client"
