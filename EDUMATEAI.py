@@ -13,7 +13,6 @@ import html
 import tempfile
 import subprocess
 from datetime import datetime
-from urllib.parse import quote
 
 import streamlit as st
 from difflib import SequenceMatcher
@@ -319,27 +318,6 @@ def extract_highlighted_terms(answer, limit=12):
     return cleaned
 
 
-def make_inline_terms_clickable(markdown_text):
-    """Turn the actual bold phrases in an assistant answer into inline links."""
-    pattern = re.compile(r"\\*\\*([^*\\n]{2,60})\\*\\*")
-
-    def make_link(match):
-        term = re.sub(r"\\s+", " ", match.group(1)).strip()
-        if not term or len(term.split()) > 6:
-            return match.group(0)
-        safe_term = html.escape(term)
-        target = "?explain=" + quote(term, safe="")
-        return (
-            f'<a href="{target}" target="_self" '
-            'style="color:inherit;text-decoration:underline;'
-            'text-decoration-color:#38bdf8;text-decoration-thickness:2px;'
-            'text-underline-offset:3px;cursor:pointer;">'
-            f'<strong>{safe_term}</strong></a>'
-        )
-
-    return pattern.sub(make_link, str(markdown_text or ""))
-
-
 def generate_term_explanation(term, ai_version, selected_model, gemini_label,
                               gemini_api_key, max_tokens, temperature):
     """Generate a short, class-appropriate explanation for a clicked keyword."""
@@ -612,18 +590,6 @@ def show_response_controls(answer):
 # -------------------------------------------------------------------
 initialize_state()
 
-# A click on a bold keyword updates the URL query parameter and reruns the app.
-# Pick it up here so the explanation appears in the sidebar.
-try:
-    clicked_term = st.query_params.get("explain")
-except Exception:
-    clicked_term = None
-if clicked_term:
-    clicked_term = str(clicked_term).strip()
-    if clicked_term and clicked_term != st.session_state.get("selected_term"):
-        st.session_state.selected_term = clicked_term
-        st.session_state.selected_term_explanation = None
-
 # -------------------------------------------------------------------
 # SIDEBAR
 # -------------------------------------------------------------------
@@ -766,13 +732,9 @@ with st.sidebar:
         if st.button("Close explanation", key="close_term_explanation", use_container_width=True):
             st.session_state.selected_term = None
             st.session_state.selected_term_explanation = None
-            try:
-                st.query_params.clear()
-            except Exception:
-                pass
             st.rerun()
     else:
-        st.caption("Click any underlined highlighted word directly in an EduMate AI answer to see its explanation here.")
+        st.caption("Click a highlighted keyword below an EduMate AI answer to explore it here.")
 
     st.divider()
     st.caption("Developed by Vaibhav Gupta")
@@ -815,9 +777,24 @@ for message_index, message in enumerate(st.session_state.messages):
         if image_path and os.path.isfile(image_path):
             st.image(image_path, caption="Uploaded image", use_container_width=True)
         message_content = message.get("content", "")
+        st.markdown(message_content)
         if role == "assistant":
-            # The bold keyword itself is clickable in its original sentence.
-            st.markdown(make_inline_terms_clickable(message_content), unsafe_allow_html=True)
+            # Streamlit buttons provide reliable click handling. These keyword
+            # chips sit directly below the answer and open the sidebar explainer.
+            highlighted_terms = extract_highlighted_terms(message_content)
+            if highlighted_terms:
+                st.caption("🔎 Explore highlighted terms:")
+                term_columns = st.columns(min(4, len(highlighted_terms)))
+                for term_index, term in enumerate(highlighted_terms):
+                    with term_columns[term_index % len(term_columns)]:
+                        if st.button(
+                            f"📘 {term}",
+                            key=f"term_{message_index}_{term_index}_{uuid.uuid5(uuid.NAMESPACE_DNS, term).hex[:8]}",
+                            use_container_width=True,
+                        ):
+                            st.session_state.selected_term = term
+                            st.session_state.selected_term_explanation = None
+                            st.rerun()
             elapsed = message.get("elapsed_seconds")
             if elapsed is not None:
                 st.caption(f"⏱️ Response time: {float(elapsed):.2f} seconds")
