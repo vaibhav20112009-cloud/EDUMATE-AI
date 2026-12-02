@@ -236,6 +236,10 @@ def initialize_state():
         st.session_state.selected_subject = "All Subjects"
     if "selected_mode" not in st.session_state:
         st.session_state.selected_mode = "Standard"
+    if "selected_term" not in st.session_state:
+        st.session_state.selected_term = None
+    if "selected_term_explanation" not in st.session_state:
+        st.session_state.selected_term_explanation = None
 
     if st.session_state.active_chat_id not in st.session_state.chats:
         if st.session_state.chats:
@@ -289,8 +293,49 @@ Teaching instructions:
 - Use Markdown headings and bullet points when they improve readability.
 - Bold the most important keywords, definitions, formulas, and final takeaways with **Markdown bold**.
 - Highlight only genuinely important words or short phrases; do not bold entire paragraphs.
+- Use emojis occasionally and naturally only where they genuinely improve clarity or tone. Do not add an emoji to every line.
+- If the user explicitly asks you to use emojis while chatting, use suitable emojis more actively throughout that conversation.
+- If the user asks you to generate, draw, create, or show an image, do NOT claim to generate an actual image. Instead, create the clearest possible text-based outline/diagram using ASCII lines, boxes, arrows, and labels inside a fenced code block. Then add this exact sentence on a separate line at the end: "I sincerely apologize from the bottom of my heart, but I don't have an image generation feature."
+- If the user asks for a labeled diagram or asks you to explain parts of something, make a text-based diagram with arrows pointing from each relevant part to its name. Keep labels readable and explain the parts below the diagram when useful.
+- Never pretend that a text diagram is an actual generated image.
 - {MODES[st.session_state.selected_mode]}
 """
+
+
+def extract_highlighted_terms(answer, limit=12):
+    """Return unique, short Markdown-bold phrases as clickable learning terms."""
+    terms = re.findall(r"\*\*([^*\n]{2,60})\*\*", str(answer or ""))
+    cleaned = []
+    seen = set()
+    for term in terms:
+        term = re.sub(r"\s+", " ", term).strip(" .,:;!?")
+        key = term.casefold()
+        if term and key not in seen and len(term.split()) <= 6:
+            seen.add(key)
+            cleaned.append(term)
+        if len(cleaned) >= limit:
+            break
+    return cleaned
+
+
+def generate_term_explanation(term, ai_version, selected_model, gemini_label,
+                              gemini_api_key, max_tokens, temperature):
+    """Generate a short, class-appropriate explanation for a clicked keyword."""
+    prompt = (
+        f"Explain the term '{term}' to a {st.session_state.selected_class} student. "
+        f"Subject context: {st.session_state.selected_subject}. "
+        "Use simple language, give its meaning, one useful example, and why it matters. "
+        "Keep the explanation focused on this term."
+    )
+    messages = [{"role": "user", "content": prompt}]
+    if ai_version == "Offline Mode":
+        if not selected_model:
+            raise RuntimeError("Choose an Ollama model in the sidebar.")
+        return "".join(ollama_response(messages, selected_model, 450, temperature))
+    return "".join(gemini_response(
+        messages, GEMINI_MODELS[gemini_label], gemini_api_key,
+        min(max_tokens, 600), temperature
+    ))
 
 
 def _intent_similarity(user_text, examples):
@@ -668,6 +713,30 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
+    st.subheader("📘 Explore a highlighted term")
+    selected_term = st.session_state.get("selected_term")
+    if selected_term:
+        st.markdown(f"**Selected:** {html.escape(selected_term)}")
+        if st.session_state.get("selected_term_explanation") is None:
+            try:
+                with st.spinner(f"Explaining {selected_term}..."):
+                    st.session_state.selected_term_explanation = generate_term_explanation(
+                        selected_term, ai_version, selected_model, gemini_label,
+                        gemini_api_key, max_tokens, temperature
+                    )
+            except Exception as exc:
+                st.session_state.selected_term_explanation = (
+                    f"Sorry, I couldn't explain this term right now: {exc}"
+                )
+        st.info(st.session_state.selected_term_explanation)
+        if st.button("Close explanation", key="close_term_explanation", use_container_width=True):
+            st.session_state.selected_term = None
+            st.session_state.selected_term_explanation = None
+            st.rerun()
+    else:
+        st.caption("Click a highlighted keyword below an EduMate AI answer to explore it here.")
+
+    st.divider()
     st.caption("Developed by Vaibhav Gupta")
 
 
@@ -701,18 +770,35 @@ for column, (mode_name, _) in zip(mode_columns, MODES.items()):
 st.divider()
 
 # Display existing conversation
-for message in st.session_state.messages:
+for message_index, message in enumerate(st.session_state.messages):
     role = message.get("role", "assistant")
     with st.chat_message(role, avatar="😎" if role == "assistant" else None):
         image_path = message.get("image_path")
         if image_path and os.path.isfile(image_path):
             st.image(image_path, caption="Uploaded image", use_container_width=True)
-        st.markdown(message.get("content", ""))
+        message_content = message.get("content", "")
+        st.markdown(message_content)
         if role == "assistant":
+            # Streamlit buttons provide reliable click handling. These keyword
+            # chips sit directly below the answer and open the sidebar explainer.
+            highlighted_terms = extract_highlighted_terms(message_content)
+            if highlighted_terms:
+                st.caption("🔎 Explore highlighted terms:")
+                term_columns = st.columns(min(4, len(highlighted_terms)))
+                for term_index, term in enumerate(highlighted_terms):
+                    with term_columns[term_index % len(term_columns)]:
+                        if st.button(
+                            f"📘 {term}",
+                            key=f"term_{message_index}_{term_index}_{uuid.uuid5(uuid.NAMESPACE_DNS, term).hex[:8]}",
+                            use_container_width=True,
+                        ):
+                            st.session_state.selected_term = term
+                            st.session_state.selected_term_explanation = None
+                            st.rerun()
             elapsed = message.get("elapsed_seconds")
             if elapsed is not None:
                 st.caption(f"⏱️ Response time: {float(elapsed):.2f} seconds")
-            show_response_controls(message.get("content", ""))
+            show_response_controls(message_content)
 
 
 # -------------------------------------------------------------------
