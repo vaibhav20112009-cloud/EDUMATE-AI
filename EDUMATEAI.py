@@ -403,50 +403,52 @@ with login_tab:
 
             except Exception as exc:
                 st.error(f"Login failed: {exc}")
-    with signup_tab:
-        with st.form("edumate_signup_form"):
-            signup_email = st.text_input("Email address", key="signup_email").strip().lower()
+                
+                with signup_tab:
+        with st.form("signup_form"):
+            signup_email = st.text_input("Email", key="signup_email")
             signup_password = st.text_input(
-                "Create password (at least 8 characters)",
+                "Password",
                 type="password",
                 key="signup_password",
             )
-            signup_confirm = st.text_input(
-                "Confirm password", type="password", key="signup_confirm"
+            signup_submit = st.form_submit_button(
+                "Create Account",
+                use_container_width=True,
             )
-            signup_submit = st.form_submit_button("Create Account", use_container_width=True)
+
         if signup_submit:
-            if not signup_email or not signup_password:
-                st.error("Please enter an email address and password.")
-            elif len(signup_password) < 8:
-                st.error("Password must contain at least 8 characters.")
-            elif signup_password != signup_confirm:
-                st.error("The passwords do not match.")
-            else:
-                try:
-                    response = client.auth.sign_up(
-                        {"email": signup_email, "password": signup_password}
-                    )
-                    if response.user and response.session:
+            try:
+                response = client.auth.sign_up({
+                    "email": signup_email,
+                    "password": signup_password,
+                })
+
+                if response.user:
+                    if getattr(response, "session", None):
                         st.session_state.user_id = str(response.user.id)
                         st.session_state.user_email = response.user.email or signup_email
-                        persist_auth_session(getattr(response, "session", None))
-                        st.session_state.chats = {}
-                        st.success("Account created successfully!")
-                        st.rerun()
-                    elif response.user:
-                        st.success(
-                            "Account created. Check your email to confirm the account, "
-                            "then return here and Log In."
+
+                        persist_auth_session(response.session)
+                        st.session_state.chats = load_history()
+
+                        st.info("Finishing your signup...")
+                        st_autorefresh(
+                            interval=1000,
+                            limit=1,
+                            key=f"edumate_signup_save_{uuid.uuid4().hex}",
                         )
+                        st.stop()
                     else:
-                        st.error("Account could not be created. Please try again.")
-                except Exception as exc:
-                    st.error(f"Sign up failed: {exc}")
+                        st.success("Account created! Please verify your email, then log in.")
+
+                else:
+                    st.error("Signup failed. Please try again.")
+
+            except Exception as exc:
+                st.error(f"Signup failed: {exc}")
 
     st.stop()
-
-
 
 
 def create_chat():
