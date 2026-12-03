@@ -1146,7 +1146,7 @@ with st.sidebar:
         st.caption("Click a highlighted keyword below an EduMate AI answer to explore it here.")
 
     st.divider()
-    st.caption("Developed by Vaibhav Gupta")
+    st.caption("Developed by Vaibhav Gupta ( AURA HAI BHAI KA 😎 )")
 
 
 # -------------------------------------------------------------------
