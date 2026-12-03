@@ -884,26 +884,29 @@ with st.sidebar:
     st.markdown("## 🎓 EduMate AI")
     st.caption("Your student-friendly study assistant")
     st.caption(f"👤 {html.escape(st.session_state.get('user_email', 'Signed-in user'))}")
-    if st.button("Log Out", use_container_width=True, key="edumate_logout"):
+     if st.button("Log Out", use_container_width=True, key="edumate_logout"):
         try:
             get_supabase_client().auth.sign_out()
         except Exception:
             pass
+
         if COOKIE_MANAGER_AVAILABLE:
             try:
                 _cookie_manager.delete("edumate_auth_session")
             except Exception:
                 pass
+
         for state_key in (
             "user_id", "user_email", "chats", "messages", "active_chat_id",
-            "selected_term", "selected_term_explanation", "supabase_client"
+            "selected_term", "selected_term_explanation", "supabase_client",
             "chat_state_initialized", "ai_version_default_applied"
         ):
             st.session_state.pop(state_key, None)
-            st.query_params.clear()
-st.rerun()
-    st.divider()
 
+        st.query_params.clear()
+        st.rerun()
+
+    st.divider()
     st.subheader("🌐 AI Version")
     ai_version = st.radio(
         "Choose how EduMate AI should answer",
