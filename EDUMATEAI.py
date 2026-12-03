@@ -404,7 +404,7 @@ with login_tab:
             except Exception as exc:
                 st.error(f"Login failed: {exc}")
                 
-                with signup_tab:
+with signup_tab:
         with st.form("signup_form"):
             signup_email = st.text_input("Email", key="signup_email")
             signup_password = st.text_input(
