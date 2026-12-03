@@ -297,7 +297,7 @@ def restore_auth_session(client):
         if not saved:
             return False
 
-        tokens = json.loads(saved)
+      tokens = saved if isinstance(saved, dict) else json.loads(saved)
 
         access_token = tokens.get("access_token")
         refresh_token = tokens.get("refresh_token")
