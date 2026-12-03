@@ -278,6 +278,7 @@ def persist_auth_session(session):
 
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -288,27 +289,27 @@ def restore_auth_session(client):
     try:
         cookies = _cookie_manager.get_all()
 
-      if cookies is None:
-    st.markdown(
-        """
-        <div style="
-            text-align:center;
-            padding:90px 20px;
-            border-radius:18px;
-            background:rgba(120,140,180,0.08);
-            margin-top:50px;
-        ">
-            <div style="font-size:52px;">🎓</div>
-            <h2>Welcome back to EduMate AI</h2>
-            <p style="color:#9aa4b2;">
-                Restoring your account and preparing your study space...
-            </p>
-            <p style="color:#9aa4b2;">Please wait a moment.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.stop()
+        if cookies is None:
+            st.markdown(
+                """
+                <div style="
+                    text-align:center;
+                    padding:90px 20px;
+                    border-radius:18px;
+                    background:rgba(120,140,180,0.08);
+                    margin-top:50px;
+                ">
+                    <div style="font-size:52px;">🎓</div>
+                    <h2>Welcome back to EduMate AI</h2>
+                    <p style="color:#9aa4b2;">
+                        Restoring your account and preparing your study space...
+                    </p>
+                    <p style="color:#9aa4b2;">Please wait a moment.</p>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            st.stop()
 
         saved = cookies.get("edumate_auth_session")
 
@@ -326,10 +327,7 @@ def restore_auth_session(client):
         if not access_token or not refresh_token:
             return False
 
-        response = client.auth.set_session(
-            access_token,
-            refresh_token
-        )
+        response = client.auth.set_session(access_token, refresh_token)
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
@@ -344,7 +342,6 @@ def restore_auth_session(client):
             persist_auth_session(session)
 
         st.session_state.chats = load_history()
-
         return True
 
     except Exception as exc:
