@@ -287,10 +287,9 @@ def restore_auth_session(client):
     if not COOKIE_MANAGER_AVAILABLE or client is None:
         return False
 
-    try:
-       
-cookies = _cookie_manager.get_all() or {}
-saved = cookies.get("edumate_auth_session")
+          try:
+            cookies = _cookie_manager.get_all() or {}
+            saved = cookies.get("edumate_auth_session")
 
 if not saved:
     check_count = st_autorefresh(
