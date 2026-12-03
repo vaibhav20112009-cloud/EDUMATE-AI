@@ -287,35 +287,21 @@ def restore_auth_session(client):
     if not COOKIE_MANAGER_AVAILABLE or client is None:
         return False
 
-          try:
-            cookies = _cookie_manager.get_all() or {}
-            saved = cookies.get("edumate_auth_session")
-
-if not saved:
-    check_count = st_autorefresh(
-        interval=500,
-        limit=10,
-        key="edumate_auth_cookie_wait",
-    )
-
-    if check_count < 10:
-        st.markdown(
-            """
-            <div style="text-align:center;padding:70px 20px;">
-                <div style="font-size:48px;">🎓</div>
-                <h2>Welcome back to EduMate AI</h2>
-                <p>Restoring your account...</p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        st.stop()
-
-    return False
-
+    try:
+        cookies = _cookie_manager.get_all() or {}
         saved = cookies.get("edumate_auth_session")
 
         if not saved:
+            check_count = st_autorefresh(
+                interval=500,
+                limit=10,
+                key="edumate_auth_cookie_wait",
+            )
+
+            if check_count < 10:
+                st.info("Welcome back to EduMate AI! Restoring your account...")
+                st.stop()
+
             return False
 
         tokens = saved if isinstance(saved, dict) else json.loads(saved)
@@ -328,7 +314,7 @@ if not saved:
 
         response = client.auth.set_session(
             access_token,
-            refresh_token
+            refresh_token,
         )
 
         user = getattr(response, "user", None)
@@ -347,17 +333,12 @@ if not saved:
             persist_auth_session(session)
 
         st.session_state.chats = load_history()
+
         return True
 
     except Exception as exc:
-        # Temporary errors should NOT delete the saved login cookie.
-        st.warning(
-            "Your saved session could not be restored. "
-            "Please try refreshing the page."
-        )
+        st.warning("Your saved session could not be restored. Please log in again.")
         return False
-
-
         
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
