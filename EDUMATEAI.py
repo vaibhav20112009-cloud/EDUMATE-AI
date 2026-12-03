@@ -276,41 +276,44 @@ def persist_auth_session(session):
 
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
 
     if not COOKIE_MANAGER_AVAILABLE:
-        st.error("CookieManager is not installed.")
         return False
 
     try:
-        saved = _cookie_manager.get("edumate_auth_session")
+        # Wait until the browser cookie component is initialized.
+        cookies = _cookie_manager.get_all()
 
-        if saved is None:
-            st.info("Checking saved login session...")
-            return False
+        if cookies is None:
+            st.info("Restoring your saved login...")
+            st.stop()
+
+        saved = cookies.get("edumate_auth_session")
 
         if not saved:
-            st.warning("No saved login cookie found in this browser.")
             return False
 
         tokens = json.loads(saved)
 
-        if not tokens.get("access_token") or not tokens.get("refresh_token"):
-            st.error("Saved login cookie is incomplete.")
+        access_token = tokens.get("access_token")
+        refresh_token = tokens.get("refresh_token")
+
+        if not access_token or not refresh_token:
             return False
 
         response = client.auth.set_session(
-            tokens["access_token"],
-            tokens["refresh_token"],
+            access_token,
+            refresh_token
         )
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
 
         if not user:
-            st.error("Supabase did not restore the user.")
             return False
 
         st.session_state.user_id = str(user.id)
@@ -320,12 +323,12 @@ def restore_auth_session(client):
             persist_auth_session(session)
 
         st.session_state.chats = load_history()
+
         return True
 
     except Exception as exc:
-        st.error(f"LOGIN RESTORE ERROR: {type(exc).__name__}: {exc}")
+        st.error(f"Session restoration error: {exc}")
         return False
-
 
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
