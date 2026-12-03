@@ -385,6 +385,7 @@ def render_auth_gate():
 
     login_tab, signup_tab = st.tabs(["Log In", "Sign Up"])
 
+  
     with login_tab:
         with st.form("login_form"):
             login_email = st.text_input("Email")
@@ -401,11 +402,34 @@ def render_auth_gate():
                     "password": login_password,
                 })
 
+                st.write(
+                    "DEBUG: User exists:",
+                    response.user is not None,
+                )
+                st.write(
+                    "DEBUG: Session exists:",
+                    getattr(response, "session", None) is not None,
+                )
+                st.write(
+                    "DEBUG: CookieManager available:",
+                    COOKIE_MANAGER_AVAILABLE,
+                )
+
                 if response.user:
                     st.session_state.user_id = str(response.user.id)
-                    st.session_state.user_email = response.user.email or login_email
+                    st.session_state.user_email = (
+                        response.user.email or login_email
+                    )
 
-                    persist_auth_session(getattr(response, "session", None))
+                    cookie_result = persist_auth_session(
+                        getattr(response, "session", None)
+                    )
+
+                    st.write(
+                        "DEBUG: Cookie save result:",
+                        cookie_result,
+                    )
+
                     st.session_state.chats = load_history()
 
                     st.info("Finishing your login...")
@@ -415,6 +439,7 @@ def render_auth_gate():
                         key=f"edumate_login_save_{uuid.uuid4().hex}",
                     )
                     st.stop()
+
                 else:
                     st.error("Login failed. Please check your credentials.")
 
