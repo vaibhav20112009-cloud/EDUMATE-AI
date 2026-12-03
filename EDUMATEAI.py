@@ -340,6 +340,7 @@ def restore_auth_session(client):
         st.warning("Your saved session could not be restored. Please log in again.")
         return False
         
+
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
     if not SUPABASE_AVAILABLE:
@@ -363,18 +364,23 @@ def render_auth_gate():
         st.stop()
 
     restore_auth_session(client)
+
     if st.session_state.get("user_id"):
         return
 
     st.title("🎓 Welcome to EduMate AI")
     st.caption("Create your own account or log in to access your personal chats.")
+
     login_tab, signup_tab = st.tabs(["Log In", "Sign Up"])
 
-with login_tab:
+    with login_tab:
         with st.form("login_form"):
             login_email = st.text_input("Email")
             login_password = st.text_input("Password", type="password")
-            login_submit = st.form_submit_button("Login", use_container_width=True)
+            login_submit = st.form_submit_button(
+                "Login",
+                use_container_width=True,
+            )
 
         if login_submit:
             try:
@@ -397,14 +403,13 @@ with login_tab:
                         key=f"edumate_login_save_{uuid.uuid4().hex}",
                     )
                     st.stop()
-
                 else:
                     st.error("Login failed. Please check your credentials.")
 
             except Exception as exc:
                 st.error(f"Login failed: {exc}")
-                
-with signup_tab:
+
+    with signup_tab:
         with st.form("signup_form"):
             signup_email = st.text_input("Email", key="signup_email")
             signup_password = st.text_input(
@@ -440,8 +445,9 @@ with signup_tab:
                         )
                         st.stop()
                     else:
-                        st.success("Account created! Please verify your email, then log in.")
-
+                        st.success(
+                            "Account created! Please verify your email, then log in."
+                        )
                 else:
                     st.error("Signup failed. Please try again.")
 
