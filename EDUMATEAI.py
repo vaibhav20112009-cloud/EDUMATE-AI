@@ -12,6 +12,7 @@ import uuid
 import html
 import tempfile
 import subprocess
+from streamlit_autorefresh import st_autorefresh
 from datetime import datetime, timedelta
 
 import streamlit as st
@@ -273,17 +274,9 @@ def persist_auth_session(session):
     except Exception as exc:
         st.error(f"Could not save login session: {exc}")
         return False
-
-
-
-
-
-
+        
 
 def restore_auth_session(client):
-    """Restore a previously saved Supabase login from the browser cookie."""
-
-    # Already authenticated in this Streamlit session.
     if st.session_state.get("user_id"):
         return True
 
@@ -293,40 +286,44 @@ def restore_auth_session(client):
     try:
         cookies = _cookie_manager.get_all()
 
-        # Cookie component has not finished loading from the browser yet.
-        if cookies is None:
-            st.markdown(
-                """
-                <div style="
-                    text-align:center;
-                    padding:90px 20px;
-                    border-radius:18px;
-                    background:rgba(120,140,180,0.08);
-                    margin-top:50px;
-                ">
-                    <div style="font-size:52px;">🎓</div>
-                    <h2>Welcome back to EduMate AI</h2>
-                    <p style="color:#9aa4b2;">
-                        Restoring your account and preparing your study space...
-                    </p>
-                    <p style="color:#9aa4b2;">Please wait a moment.</p>
-                </div>
-                """,
-                unsafe_allow_html=True,
+        # Browser ko cookie load karne ke liye maximum 2 seconds do.
+        if not cookies:
+            check_count = st_autorefresh(
+                interval=500,
+                limit=4,
+                key="edumate_auth_cookie_wait",
             )
-            st.stop()
 
-        # No saved cookie: show the normal login/signup screen.
+            if check_count < 4:
+                st.markdown(
+                    """
+                    <div style="
+                        text-align:center;
+                        padding:90px 20px;
+                        border-radius:18px;
+                        background:rgba(120,140,180,0.08);
+                        margin-top:50px;
+                    ">
+                        <div style="font-size:52px;">🎓</div>
+                        <h2>Welcome back to EduMate AI</h2>
+                        <p style="color:#9aa4b2;">
+                            Restoring your account and preparing your study space...
+                        </p>
+                        <p style="color:#9aa4b2;">Please wait a moment.</p>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                st.stop()
+
+            return False
+
         saved = cookies.get("edumate_auth_session")
 
         if not saved:
             return False
 
-        # Read saved authentication tokens.
-        if isinstance(saved, dict):
-            tokens = saved
-        else:
-            tokens = json.loads(saved)
+        tokens = saved if isinstance(saved, dict) else json.loads(saved)
 
         access_token = tokens.get("access_token")
         refresh_token = tokens.get("refresh_token")
@@ -334,11 +331,7 @@ def restore_auth_session(client):
         if not access_token or not refresh_token:
             return False
 
-        # Restore Supabase authentication.
-        response = client.auth.set_session(
-            access_token,
-            refresh_token,
-        )
+        response = client.auth.set_session(access_token, refresh_token)
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
@@ -352,18 +345,16 @@ def restore_auth_session(client):
         st.session_state.user_id = str(user.id)
         st.session_state.user_email = user.email or ""
 
-        # Save refreshed tokens if Supabase issued a new session.
         if session:
             persist_auth_session(session)
 
-        # Load this user's saved conversations.
         st.session_state.chats = load_history()
-
         return True
 
     except Exception as exc:
-        st.warning(f"Could not restore your saved login: {exc}")
+        st.warning(f"Session restoration error: {exc}")
         return False
+
         
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
