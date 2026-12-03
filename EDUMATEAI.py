@@ -900,7 +900,8 @@ with st.sidebar:
             "chat_state_initialized", "ai_version_default_applied"
         ):
             st.session_state.pop(state_key, None)
-        st.query_params.clear() st.rerun()
+            st.query_params.clear()
+st.rerun()
     st.divider()
 
     st.subheader("🌐 AI Version")
