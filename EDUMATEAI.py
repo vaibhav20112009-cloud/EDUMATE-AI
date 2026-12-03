@@ -884,7 +884,8 @@ with st.sidebar:
     st.markdown("## 🎓 EduMate AI")
     st.caption("Your student-friendly study assistant")
     st.caption(f"👤 {html.escape(st.session_state.get('user_email', 'Signed-in user'))}")
-     if st.button("Log Out", use_container_width=True, key="edumate_logout"):
+
+    if st.button("Log Out", use_container_width=True, key="edumate_logout"):
         try:
             get_supabase_client().auth.sign_out()
         except Exception:
