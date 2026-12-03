@@ -1009,11 +1009,11 @@ with st.sidebar:
         chat_id = chat.get("id")
         title = chat.get("title", "New Chat")
         prefix = "🟢 " if chat_id == st.session_state.active_chat_id else "💬 "
-      if st.button(prefix + title, key=f"open_chat_{chat_id}", use_container_width=True):
-    st.session_state.active_chat_id = chat_id
-    st.session_state.messages = list(chat.get("messages", []))
-    st.query_params["chat"] = chat_id
-    st.rerun()
+             if st.button(prefix + title, key=f"open_chat_{chat_id}", use_container_width=True):
+            st.session_state.active_chat_id = chat_id
+            st.session_state.messages = list(chat.get("messages", []))
+            st.query_params["chat"] = chat_id
+            st.rerun()
 
     if st.button("🗑️ Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
