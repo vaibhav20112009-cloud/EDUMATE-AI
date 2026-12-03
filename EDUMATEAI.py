@@ -276,6 +276,7 @@ def persist_auth_session(session):
         return False
         
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -284,32 +285,22 @@ def restore_auth_session(client):
         return False
 
     try:
-        cookies = _cookie_manager.get_all()
+        cookies = _cookie_manager.get_all() or {}
 
-        # Browser ko cookie load karne ke liye maximum 2 seconds do.
         if not cookies:
             check_count = st_autorefresh(
                 interval=500,
-                limit=4,
+                limit=10,
                 key="edumate_auth_cookie_wait",
             )
 
-            if check_count < 4:
+            if check_count < 10:
                 st.markdown(
                     """
-                    <div style="
-                        text-align:center;
-                        padding:90px 20px;
-                        border-radius:18px;
-                        background:rgba(120,140,180,0.08);
-                        margin-top:50px;
-                    ">
-                        <div style="font-size:52px;">🎓</div>
+                    <div style="text-align:center;padding:70px 20px;">
+                        <div style="font-size:48px;">🎓</div>
                         <h2>Welcome back to EduMate AI</h2>
-                        <p style="color:#9aa4b2;">
-                            Restoring your account and preparing your study space...
-                        </p>
-                        <p style="color:#9aa4b2;">Please wait a moment.</p>
+                        <p>Restoring your account...</p>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -329,9 +320,12 @@ def restore_auth_session(client):
         refresh_token = tokens.get("refresh_token")
 
         if not access_token or not refresh_token:
-            return False
+            raise ValueError("Invalid saved session.")
 
-        response = client.auth.set_session(access_token, refresh_token)
+        response = client.auth.set_session(
+            access_token,
+            refresh_token
+        )
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
@@ -340,7 +334,7 @@ def restore_auth_session(client):
             user = getattr(session, "user", None)
 
         if not user:
-            return False
+            raise ValueError("Account verification failed.")
 
         st.session_state.user_id = str(user.id)
         st.session_state.user_email = user.email or ""
@@ -351,8 +345,15 @@ def restore_auth_session(client):
         st.session_state.chats = load_history()
         return True
 
-    except Exception as exc:
-        st.warning(f"Session restoration error: {exc}")
+    except Exception:
+        try:
+            _cookie_manager.delete("edumate_auth_session")
+        except Exception:
+            pass
+
+        for key in ("user_id", "user_email", "chats"):
+            st.session_state.pop(key, None)
+
         return False
 
         
@@ -455,6 +456,7 @@ def render_auth_gate():
 
 
 
+
 def create_chat():
     chat_id = str(uuid.uuid4())
     now = datetime.now().isoformat(timespec="seconds")
@@ -462,6 +464,7 @@ def create_chat():
     st.session_state.chats[chat_id] = {
         "id": chat_id,
         "title": "New Chat",
+        "title_manual": False,
         "created_at": now,
         "updated_at": now,
         "messages": [],
@@ -470,34 +473,33 @@ def create_chat():
     st.session_state.active_chat_id = chat_id
     st.session_state.messages = []
 
-    # Keep the current chat ID in the URL so refresh restores this chat.
     st.query_params["chat"] = chat_id
 
     save_history()
 
-def sync_active_chat():
-    chat_id = st.session_state.active_chat_id
-    if not chat_id or chat_id not in st.session_state.chats:
-        create_chat()
-        chat_id = st.session_state.active_chat_id
 
-    chat = st.session_state.chats[chat_id]
-    chat["messages"] = st.session_state.messages
-    first_user_message = next(
-        (
-            str(message.get("content", "")).strip()
-            for message in st.session_state.messages
-            if message.get("role") == "user" and message.get("content")
-        ),
-        "",
-    )
-    chat["title"] = (
-        first_user_message[:42] + ("..." if len(first_user_message) > 42 else "")
-        if first_user_message else "New Chat"
-    )
+def sync_active_chat():
+    if not chat.get("title_manual", False):
+        first_user_message = next(
+            (
+                str(message.get("content", "")).strip()
+                for message in st.session_state.messages
+                if message.get("role") == "user"
+                and message.get("content")
+            ),
+            "",
+        )
+
+        if first_user_message:
+            title = re.sub(r"\s+", " ", first_user_message).strip()
+            chat["title"] = (
+                title[:42] + ("..." if len(title) > 42 else "")
+            )
+        else:
+            chat["title"] = "New Chat"
+
     chat["updated_at"] = datetime.now().isoformat(timespec="seconds")
     save_history()
-
 
 def initialize_state():
     # One-time default migration: even an existing session previously set to
@@ -1014,14 +1016,84 @@ with st.sidebar:
         reverse=True,
     )
     for chat in sorted_chats:
+    
+    for chat in sorted_chats:
         chat_id = chat.get("id")
         title = chat.get("title", "New Chat")
-        prefix = "🟢 " if chat_id == st.session_state.active_chat_id else "💬 "
-        if st.button(prefix + title, key=f"open_chat_{chat_id}", use_container_width=True):
-            st.session_state.active_chat_id = chat_id
-            st.session_state.messages = list(chat.get("messages", []))
-            st.query_params["chat"] = chat_id
-            st.rerun()
+
+        chat_col, menu_col = st.columns([5, 1])
+
+        with chat_col:
+            prefix = (
+                "🟢 " if chat_id == st.session_state.active_chat_id
+                else "💬 "
+            )
+
+            if st.button(
+                prefix + title,
+                key=f"open_chat_{chat_id}",
+                use_container_width=True
+            ):
+                st.session_state.active_chat_id = chat_id
+                st.session_state.messages = list(
+                    chat.get("messages", [])
+                )
+                st.query_params["chat"] = chat_id
+                st.rerun()
+
+        with menu_col:
+            with st.popover("⋮", use_container_width=True):
+
+                st.markdown("**Chat options**")
+
+                new_title = st.text_input(
+                    "Chat name",
+                    value=title,
+                    key=f"rename_input_{chat_id}"
+                )
+
+                if st.button(
+                    "✏️ Rename",
+                    key=f"rename_save_{chat_id}",
+                    use_container_width=True
+                ):
+                    new_title = new_title.strip()
+
+                    if new_title:
+                        st.session_state.chats[chat_id]["title"] = new_title
+                        st.session_state.chats[chat_id]["title_manual"] = True
+
+                        save_history()
+                        st.rerun()
+                    else:
+                        st.warning("Enter a chat name.")
+
+                st.divider()
+
+                confirm_delete = st.checkbox(
+                    "Confirm deletion",
+                    key=f"confirm_delete_{chat_id}"
+                )
+
+                if st.button(
+                    "🗑️ Delete chat",
+                    key=f"delete_chat_{chat_id}",
+                    type="primary",
+                    disabled=not confirm_delete,
+                    use_container_width=True
+                ):
+                    st.session_state.chats.pop(chat_id, None)
+
+                    if st.session_state.active_chat_id == chat_id:
+                        st.session_state.active_chat_id = None
+                        st.session_state.messages = []
+
+                    save_history()
+
+                    if not st.session_state.chats:
+                        create_chat()
+
+                    st.rerun()
 
     if st.button("🗑️ Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
