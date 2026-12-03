@@ -1016,8 +1016,6 @@ with st.sidebar:
         reverse=True,
     )
     for chat in sorted_chats:
-    
-    for chat in sorted_chats:
         chat_id = chat.get("id")
         title = chat.get("title", "New Chat")
 
