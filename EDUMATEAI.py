@@ -370,7 +370,7 @@ def render_auth_gate():
     st.caption("Create your own account or log in to access your personal chats.")
     login_tab, signup_tab = st.tabs(["Log In", "Sign Up"])
 
-       with login_tab:
+with login_tab:
         with st.form("login_form"):
             login_email = st.text_input("Email")
             login_password = st.text_input("Password", type="password")
@@ -403,7 +403,6 @@ def render_auth_gate():
 
             except Exception as exc:
                 st.error(f"Login failed: {exc}")
-
     with signup_tab:
         with st.form("edumate_signup_form"):
             signup_email = st.text_input("Email address", key="signup_email").strip().lower()
