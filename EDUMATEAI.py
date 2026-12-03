@@ -254,8 +254,8 @@ def save_history():
 
 
 
+
 def persist_auth_session(session):
-    """Save the Supabase session in the browser for future visits."""
     if not COOKIE_MANAGER_AVAILABLE or not session:
         return False
 
@@ -268,11 +268,11 @@ def persist_auth_session(session):
         _cookie_manager.set(
             "edumate_auth_session",
             payload,
-            expires_at=datetime.now() + timedelta(days=30),
             path="/",
             secure=True,
             same_site="lax",
         )
+
         return True
 
     except Exception as exc:
