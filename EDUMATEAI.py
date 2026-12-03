@@ -288,7 +288,8 @@ def restore_auth_session(client):
 
     try:
         cookies = _cookie_manager.get_all() or {}
-
+        st.write("DEBUG - Cookie names:", list(cookies.keys()))
+        
         if not cookies:
             check_count = st_autorefresh(
                 interval=500,
