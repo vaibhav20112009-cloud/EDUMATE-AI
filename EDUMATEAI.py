@@ -288,9 +288,27 @@ def restore_auth_session(client):
     try:
         cookies = _cookie_manager.get_all()
 
-        if cookies is None:
-            st.info("Restoring your saved login...")
-            st.stop()
+      if cookies is None:
+    st.markdown(
+        """
+        <div style="
+            text-align:center;
+            padding:90px 20px;
+            border-radius:18px;
+            background:rgba(120,140,180,0.08);
+            margin-top:50px;
+        ">
+            <div style="font-size:52px;">🎓</div>
+            <h2>Welcome back to EduMate AI</h2>
+            <p style="color:#9aa4b2;">
+                Restoring your account and preparing your study space...
+            </p>
+            <p style="color:#9aa4b2;">Please wait a moment.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
         saved = cookies.get("edumate_auth_session")
 
@@ -431,9 +449,11 @@ def render_auth_gate():
     st.stop()
 
 
+
 def create_chat():
     chat_id = str(uuid.uuid4())
     now = datetime.now().isoformat(timespec="seconds")
+
     st.session_state.chats[chat_id] = {
         "id": chat_id,
         "title": "New Chat",
@@ -441,10 +461,14 @@ def create_chat():
         "updated_at": now,
         "messages": [],
     }
+
     st.session_state.active_chat_id = chat_id
     st.session_state.messages = []
-    save_history()
 
+    # Keep the current chat ID in the URL so refresh restores this chat.
+    st.query_params["chat"] = chat_id
+
+    save_history()
 
 def sync_active_chat():
     chat_id = st.session_state.active_chat_id
@@ -496,8 +520,23 @@ def initialize_state():
         st.session_state.selected_term_explanation = None
 
     
-    if st.session_state.active_chat_id not in st.session_state.chats:
-        create_chat()
+   
+    # Initialize chat selection only once per Streamlit session.
+    if not st.session_state.get("chat_state_initialized", False):
+
+        requested_chat_id = st.query_params.get("chat")
+
+        if requested_chat_id and requested_chat_id in st.session_state.chats:
+            # Refresh or direct link: restore the requested chat.
+            st.session_state.active_chat_id = requested_chat_id
+            st.session_state.messages = list(
+                st.session_state.chats[requested_chat_id].get("messages", [])
+            )
+        else:
+            # Fresh homepage visit: create a new chat.
+            create_chat()
+
+        st.session_state.chat_state_initialized = True
 
 # -------------------------------------------------------------------
 # MODEL HELPERS
@@ -861,9 +900,10 @@ with st.sidebar:
         for state_key in (
             "user_id", "user_email", "chats", "messages", "active_chat_id",
             "selected_term", "selected_term_explanation", "supabase_client"
+            "chat_state_initialized", "ai_version_default_applied"
         ):
             st.session_state.pop(state_key, None)
-        st.rerun()
+        st.query_params.clear() st.rerun()
     st.divider()
 
     st.subheader("🌐 AI Version")
@@ -967,10 +1007,11 @@ with st.sidebar:
         chat_id = chat.get("id")
         title = chat.get("title", "New Chat")
         prefix = "🟢 " if chat_id == st.session_state.active_chat_id else "💬 "
-        if st.button(prefix + title, key=f"open_chat_{chat_id}", use_container_width=True):
-            st.session_state.active_chat_id = chat_id
-            st.session_state.messages = list(chat.get("messages", []))
-            st.rerun()
+      if st.button(prefix + title, key=f"open_chat_{chat_id}", use_container_width=True):
+    st.session_state.active_chat_id = chat_id
+    st.session_state.messages = list(chat.get("messages", []))
+    st.query_params["chat"] = chat_id
+    st.rerun()
 
     if st.button("🗑️ Clear Current Chat", use_container_width=True):
         st.session_state.messages = []
