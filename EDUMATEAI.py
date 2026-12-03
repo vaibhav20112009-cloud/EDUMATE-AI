@@ -253,6 +253,7 @@ def save_history():
 
 
 
+
 def persist_auth_session(session):
     """Save the Supabase session in the browser for future visits."""
     if not COOKIE_MANAGER_AVAILABLE or not session:
@@ -268,16 +269,15 @@ def persist_auth_session(session):
             "edumate_auth_session",
             payload,
             expires_at=datetime.now() + timedelta(days=30),
+            path="/",
+            secure=True,
+            same_site="lax",
         )
         return True
-        st.write("DEBUG: Login cookie save attempted")
 
     except Exception as exc:
         st.error(f"Could not save login session: {exc}")
         return False
-        
-
-
 
 
 def restore_auth_session(client):
@@ -288,30 +288,31 @@ def restore_auth_session(client):
         return False
 
     try:
-        cookies = _cookie_manager.get_all() or {}
-        st.write("DEBUG - Cookie names:", list(cookies.keys()))
-        
-        if not cookies:
-            check_count = st_autorefresh(
-                interval=500,
-                limit=20,
-                key="edumate_auth_cookie_wait",
-            )
+       
+cookies = _cookie_manager.get_all() or {}
+saved = cookies.get("edumate_auth_session")
 
-            if check_count < 20:
-                st.markdown(
-                    """
-                    <div style="text-align:center;padding:70px 20px;">
-                        <div style="font-size:48px;">🎓</div>
-                        <h2>Welcome back to EduMate AI</h2>
-                        <p>Restoring your account...</p>
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-                st.stop()
+if not saved:
+    check_count = st_autorefresh(
+        interval=500,
+        limit=10,
+        key="edumate_auth_cookie_wait",
+    )
 
-            return False
+    if check_count < 10:
+        st.markdown(
+            """
+            <div style="text-align:center;padding:70px 20px;">
+                <div style="font-size:48px;">🎓</div>
+                <h2>Welcome back to EduMate AI</h2>
+                <p>Restoring your account...</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.stop()
+
+    return False
 
         saved = cookies.get("edumate_auth_session")
 
@@ -405,9 +406,17 @@ def render_auth_gate():
                     if response.user:
                         st.session_state.user_id = str(response.user.id)
                         st.session_state.user_email = response.user.email or login_email
+                        
                         persist_auth_session(getattr(response, "session", None))
-                        st.session_state.chats = load_history()
-                        st.rerun()
+            st.session_state.chats = load_history()
+
+            st.info("Finishing your login...")
+            st_autorefresh(
+                interval=1000,
+                limit=1,
+                key=f"edumate_login_save_{uuid.uuid4().hex}",
+            )
+            st.stop()
                     else:
                         st.error("Login was not completed. Please try again.")
                 except Exception as exc:
