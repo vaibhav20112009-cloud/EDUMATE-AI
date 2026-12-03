@@ -280,6 +280,7 @@ def persist_auth_session(session):
         return False
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -291,15 +292,21 @@ def restore_auth_session(client):
         cookies = _cookie_manager.get_all() or {}
         saved = cookies.get("edumate_auth_session")
 
+        # Debug: cookie status only, never display tokens
+        st.write("DEBUG: Auth cookie found:", bool(saved))
+        st.write("DEBUG: Cookie names:", list(cookies.keys()))
+
         if not saved:
             check_count = st_autorefresh(
-                interval=500,
+                interval=1000,
                 limit=10,
                 key="edumate_auth_cookie_wait",
             )
 
             if check_count < 10:
-                st.info("Welcome back to EduMate AI! Restoring your account...")
+                st.info(
+                    "Welcome back to EduMate AI! Restoring your account..."
+                )
                 st.stop()
 
             return False
@@ -337,9 +344,11 @@ def restore_auth_session(client):
         return True
 
     except Exception as exc:
-        st.warning("Your saved session could not be restored. Please log in again.")
+        st.warning(
+            "Your saved session could not be restored. Please log in again."
+        )
+        st.write("DEBUG: Restore error:", str(exc))
         return False
-        
 
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
