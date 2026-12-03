@@ -698,7 +698,7 @@ def local_reply(user_text):
     identity_score = _intent_similarity(cleaned, identity_examples)
 
     if developer_score >= 0.79 and developer_score >= identity_score:
-        return "I am **EduMate AI**, developed by **Vaibhav Gupta**. 🎓"
+        return "I am **EduMate AI**, developed by **Vaibhav Gupta (AURA HAI BHAI KA 😎)**. 🎓"
 
     if identity_score >= 0.79:
         return "I’m **EduMate AI**, your student-friendly AI study assistant. 🎓"
