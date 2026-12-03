@@ -270,6 +270,7 @@ def persist_auth_session(session):
             expires_at=datetime.now() + timedelta(days=30),
         )
         return True
+        st.write("DEBUG: Login cookie save attempted")
 
     except Exception as exc:
         st.error(f"Could not save login session: {exc}")
