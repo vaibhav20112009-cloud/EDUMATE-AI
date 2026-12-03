@@ -275,43 +275,42 @@ def persist_auth_session(session):
         return False
 
 
+
 def restore_auth_session(client):
-    """Restore the signed-in user from the browser cookie."""
     if st.session_state.get("user_id"):
         return True
 
     if not COOKIE_MANAGER_AVAILABLE:
+        st.error("CookieManager is not installed.")
         return False
 
     try:
-        cookies = _cookie_manager.get_all()
+        saved = _cookie_manager.get("edumate_auth_session")
 
-        # Wait for the browser cookie component to initialize.
-        if cookies is None:
-            st.stop()
-
-        saved = cookies.get("edumate_auth_session")
+        if saved is None:
+            st.info("Checking saved login session...")
+            return False
 
         if not saved:
+            st.warning("No saved login cookie found in this browser.")
             return False
 
         tokens = json.loads(saved)
 
-        access_token = tokens.get("access_token")
-        refresh_token = tokens.get("refresh_token")
-
-        if not access_token or not refresh_token:
+        if not tokens.get("access_token") or not tokens.get("refresh_token"):
+            st.error("Saved login cookie is incomplete.")
             return False
 
         response = client.auth.set_session(
-            access_token,
-            refresh_token,
+            tokens["access_token"],
+            tokens["refresh_token"],
         )
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
 
         if not user:
+            st.error("Supabase did not restore the user.")
             return False
 
         st.session_state.user_id = str(user.id)
@@ -321,17 +320,10 @@ def restore_auth_session(client):
             persist_auth_session(session)
 
         st.session_state.chats = load_history()
-
         return True
 
     except Exception as exc:
-        st.warning(f"Session restore failed: {exc}")
-
-        try:
-            _cookie_manager.delete("edumate_auth_session")
-        except Exception:
-            pass
-
+        st.error(f"LOGIN RESTORE ERROR: {type(exc).__name__}: {exc}")
         return False
 
 
