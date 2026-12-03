@@ -9,3 +9,4 @@ fastapi
 uvicorn
 supabase>=2.0.0
 extra-streamlit-components
+streamlit-autorefresh
