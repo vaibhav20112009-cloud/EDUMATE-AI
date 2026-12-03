@@ -277,6 +277,7 @@ def persist_auth_session(session):
 
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -285,7 +286,6 @@ def restore_auth_session(client):
         return False
 
     try:
-        # Wait until the browser cookie component is initialized.
         cookies = _cookie_manager.get_all()
 
         if cookies is None:
@@ -297,7 +297,10 @@ def restore_auth_session(client):
         if not saved:
             return False
 
-      tokens = saved if isinstance(saved, dict) else json.loads(saved)
+        if isinstance(saved, dict):
+            tokens = saved
+        else:
+            tokens = json.loads(saved)
 
         access_token = tokens.get("access_token")
         refresh_token = tokens.get("refresh_token")
