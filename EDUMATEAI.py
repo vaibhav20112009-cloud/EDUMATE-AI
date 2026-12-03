@@ -277,6 +277,7 @@ def persist_auth_session(session):
         
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -290,11 +291,11 @@ def restore_auth_session(client):
         if not cookies:
             check_count = st_autorefresh(
                 interval=500,
-                limit=10,
+                limit=20,
                 key="edumate_auth_cookie_wait",
             )
 
-            if check_count < 10:
+            if check_count < 20:
                 st.markdown(
                     """
                     <div style="text-align:center;padding:70px 20px;">
@@ -320,7 +321,7 @@ def restore_auth_session(client):
         refresh_token = tokens.get("refresh_token")
 
         if not access_token or not refresh_token:
-            raise ValueError("Invalid saved session.")
+            return False
 
         response = client.auth.set_session(
             access_token,
@@ -334,7 +335,7 @@ def restore_auth_session(client):
             user = getattr(session, "user", None)
 
         if not user:
-            raise ValueError("Account verification failed.")
+            return False
 
         st.session_state.user_id = str(user.id)
         st.session_state.user_email = user.email or ""
@@ -345,15 +346,12 @@ def restore_auth_session(client):
         st.session_state.chats = load_history()
         return True
 
-    except Exception:
-        try:
-            _cookie_manager.delete("edumate_auth_session")
-        except Exception:
-            pass
-
-        for key in ("user_id", "user_email", "chats"):
-            st.session_state.pop(key, None)
-
+    except Exception as exc:
+        # Temporary errors should NOT delete the saved login cookie.
+        st.warning(
+            "Your saved session could not be restored. "
+            "Please try refreshing the page."
+        )
         return False
 
         
