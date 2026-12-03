@@ -370,37 +370,39 @@ def render_auth_gate():
     st.caption("Create your own account or log in to access your personal chats.")
     login_tab, signup_tab = st.tabs(["Log In", "Sign Up"])
 
-    with login_tab:
-        with st.form("edumate_login_form"):
-            login_email = st.text_input("Email address", key="login_email").strip().lower()
-            login_password = st.text_input("Password", type="password", key="login_password")
-            login_submit = st.form_submit_button("Log In", use_container_width=True)
-        if login_submit:
-            if not login_email or not login_password:
-                st.error("Please enter both email and password.")
-            else:
-                try:
-                    response = client.auth.sign_in_with_password(
-                        {"email": login_email, "password": login_password}
-                    )
-                    if response.user:
-                        st.session_state.user_id = str(response.user.id)
-                        st.session_state.user_email = response.user.email or login_email
-                        
-                        persist_auth_session(getattr(response, "session", None))
-            st.session_state.chats = load_history()
+       with login_tab:
+        with st.form("login_form"):
+            login_email = st.text_input("Email")
+            login_password = st.text_input("Password", type="password")
+            login_submit = st.form_submit_button("Login", use_container_width=True)
 
-            st.info("Finishing your login...")
-            st_autorefresh(
-                interval=1000,
-                limit=1,
-                key=f"edumate_login_save_{uuid.uuid4().hex}",
-            )
-            st.stop()
-                    else:
-                        st.error("Login was not completed. Please try again.")
-                except Exception as exc:
-                    st.error(f"Login failed: {exc}")
+        if login_submit:
+            try:
+                response = client.auth.sign_in_with_password({
+                    "email": login_email,
+                    "password": login_password,
+                })
+
+                if response.user:
+                    st.session_state.user_id = str(response.user.id)
+                    st.session_state.user_email = response.user.email or login_email
+
+                    persist_auth_session(getattr(response, "session", None))
+                    st.session_state.chats = load_history()
+
+                    st.info("Finishing your login...")
+                    st_autorefresh(
+                        interval=1000,
+                        limit=1,
+                        key=f"edumate_login_save_{uuid.uuid4().hex}",
+                    )
+                    st.stop()
+
+                else:
+                    st.error("Login failed. Please check your credentials.")
+
+            except Exception as exc:
+                st.error(f"Login failed: {exc}")
 
     with signup_tab:
         with st.form("edumate_signup_form"):
