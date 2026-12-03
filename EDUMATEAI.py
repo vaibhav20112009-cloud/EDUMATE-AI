@@ -12,7 +12,7 @@ import uuid
 import html
 import tempfile
 import subprocess
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import streamlit as st
 from difflib import SequenceMatcher
@@ -251,49 +251,88 @@ def save_history():
         st.warning(f"Chat history could not be saved to your account: {exc}")
 
 
+
 def persist_auth_session(session):
-    """Persist Supabase refresh credentials in the user's browser for login restore."""
+    """Save the Supabase session in the browser for future visits."""
     if not COOKIE_MANAGER_AVAILABLE or not session:
-        return
+        return False
+
     try:
         payload = json.dumps({
             "access_token": session.access_token,
             "refresh_token": session.refresh_token,
         })
+
         _cookie_manager.set(
-            "edumate_auth_session", payload,
-            expires_at=datetime.now().astimezone().replace(year=datetime.now().year + 1),
+            "edumate_auth_session",
+            payload,
+            expires_at=datetime.now() + timedelta(days=30),
         )
+        return True
+
     except Exception as exc:
-        st.warning(f"Remembered login could not be saved: {exc}")
+        st.error(f"Could not save login session: {exc}")
+        return False
 
 
 def restore_auth_session(client):
-    """Restore a Supabase session from the browser cookie after a reload/new visit."""
-    if st.session_state.get("user_id") or not COOKIE_MANAGER_AVAILABLE:
-        return
+    """Restore the signed-in user from the browser cookie."""
+    if st.session_state.get("user_id"):
+        return True
+
+    if not COOKIE_MANAGER_AVAILABLE:
+        return False
+
     try:
-        saved = _cookie_manager.get("edumate_auth_session")
+        cookies = _cookie_manager.get_all()
+
+        # Wait for the browser cookie component to initialize.
+        if cookies is None:
+            st.stop()
+
+        saved = cookies.get("edumate_auth_session")
+
         if not saved:
-            return
+            return False
+
         tokens = json.loads(saved)
-        if not tokens.get("access_token") or not tokens.get("refresh_token"):
-            return
-        response = client.auth.set_session(tokens["access_token"], tokens["refresh_token"])
+
+        access_token = tokens.get("access_token")
+        refresh_token = tokens.get("refresh_token")
+
+        if not access_token or not refresh_token:
+            return False
+
+        response = client.auth.set_session(
+            access_token,
+            refresh_token,
+        )
+
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
-        if user:
-            st.session_state.user_id = str(user.id)
-            st.session_state.user_email = user.email or ""
-            if session:
-                persist_auth_session(session)
-            st.session_state.chats = load_history()
-    except Exception:
-        # Expired/revoked cookies simply return the visitor to the login screen.
+
+        if not user:
+            return False
+
+        st.session_state.user_id = str(user.id)
+        st.session_state.user_email = user.email or ""
+
+        if session:
+            persist_auth_session(session)
+
+        st.session_state.chats = load_history()
+
+        return True
+
+    except Exception as exc:
+        st.warning(f"Session restore failed: {exc}")
+
         try:
             _cookie_manager.delete("edumate_auth_session")
         except Exception:
             pass
+
+        return False
 
 
 def render_auth_gate():
