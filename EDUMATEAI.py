@@ -279,16 +279,21 @@ def persist_auth_session(session):
 
 
 
+
 def restore_auth_session(client):
+    """Restore a previously saved Supabase login from the browser cookie."""
+
+    # Already authenticated in this Streamlit session.
     if st.session_state.get("user_id"):
         return True
 
-    if not COOKIE_MANAGER_AVAILABLE:
+    if not COOKIE_MANAGER_AVAILABLE or client is None:
         return False
 
     try:
         cookies = _cookie_manager.get_all()
 
+        # Cookie component has not finished loading from the browser yet.
         if cookies is None:
             st.markdown(
                 """
@@ -311,11 +316,13 @@ def restore_auth_session(client):
             )
             st.stop()
 
+        # No saved cookie: show the normal login/signup screen.
         saved = cookies.get("edumate_auth_session")
 
         if not saved:
             return False
 
+        # Read saved authentication tokens.
         if isinstance(saved, dict):
             tokens = saved
         else:
@@ -327,10 +334,17 @@ def restore_auth_session(client):
         if not access_token or not refresh_token:
             return False
 
-        response = client.auth.set_session(access_token, refresh_token)
+        # Restore Supabase authentication.
+        response = client.auth.set_session(
+            access_token,
+            refresh_token,
+        )
 
         user = getattr(response, "user", None)
         session = getattr(response, "session", None)
+
+        if not user and session:
+            user = getattr(session, "user", None)
 
         if not user:
             return False
@@ -338,16 +352,19 @@ def restore_auth_session(client):
         st.session_state.user_id = str(user.id)
         st.session_state.user_email = user.email or ""
 
+        # Save refreshed tokens if Supabase issued a new session.
         if session:
             persist_auth_session(session)
 
+        # Load this user's saved conversations.
         st.session_state.chats = load_history()
+
         return True
 
     except Exception as exc:
-        st.error(f"Session restoration error: {exc}")
+        st.warning(f"Could not restore your saved login: {exc}")
         return False
-
+        
 def render_auth_gate():
     """Show Sign Up / Log In and stop until a user is authenticated."""
     if not SUPABASE_AVAILABLE:
