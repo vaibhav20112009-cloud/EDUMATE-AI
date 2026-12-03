@@ -495,17 +495,9 @@ def initialize_state():
     if "selected_term_explanation" not in st.session_state:
         st.session_state.selected_term_explanation = None
 
+    
     if st.session_state.active_chat_id not in st.session_state.chats:
-        if st.session_state.chats:
-            latest_id, latest_chat = max(
-                st.session_state.chats.items(),
-                key=lambda item: str(item[1].get("updated_at", "")),
-            )
-            st.session_state.active_chat_id = latest_id
-            st.session_state.messages = list(latest_chat.get("messages", []))
-        else:
-            create_chat()
-
+        create_chat()
 
 # -------------------------------------------------------------------
 # MODEL HELPERS
