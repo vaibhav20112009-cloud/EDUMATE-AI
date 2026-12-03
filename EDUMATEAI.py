@@ -278,6 +278,7 @@ def persist_auth_session(session):
 
 
 
+
 def restore_auth_session(client):
     if st.session_state.get("user_id"):
         return True
@@ -353,6 +354,7 @@ def restore_auth_session(client):
             "Please try refreshing the page."
         )
         return False
+
 
         
 def render_auth_gate():
