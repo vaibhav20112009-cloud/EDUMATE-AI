@@ -255,8 +255,10 @@ def save_history():
 
 
 
+
 def persist_auth_session(session):
     if not COOKIE_MANAGER_AVAILABLE or not session:
+        st.write("DEBUG: Cookie save result: False")
         return False
 
     try:
@@ -273,12 +275,13 @@ def persist_auth_session(session):
             same_site="lax",
         )
 
+        st.write("DEBUG: Cookie save result: True")
         return True
 
     except Exception as exc:
-        st.error(f"Could not save login session: {exc}")
+        st.error(f"Cookie save error: {exc}")
+        st.write("DEBUG: Cookie save result: False")
         return False
-
 
 
 def restore_auth_session(client):
